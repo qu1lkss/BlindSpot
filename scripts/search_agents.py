@@ -1,0 +1,15 @@
+"""Запросить гипотезу и проверку Критика у локальной модели."""
+import argparse
+import json
+from search_worker import launch
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('id')
+parser.add_argument('--project', default='blindspot')
+parser.add_argument('--method', required=True)
+parser.add_argument('--feature', required=True)
+parser.add_argument('--query', default='Ограничения признака и качество F1')
+args = parser.parse_args()
+print(json.dumps(launch(args.id, args.project, action='agents', extra={
+    'method': args.method, 'feature': args.feature, 'query': args.query,
+}), ensure_ascii=False, indent=2))

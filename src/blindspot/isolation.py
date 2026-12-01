@@ -30,8 +30,13 @@ def search_spec(store, study_id):
         raise StudyError(409, "search_files", "Состав поискового каталога изменился.")
     policy = json.loads((root / "inputs/policy.json").read_text(encoding="utf-8-sig"))
     from .history import completed_history
+    from .input_schema import Policy
+    policy = Policy.model_validate(policy).model_dump()
+    with store.connection() as db:
+        base = db.execute('SELECT MIN(started),COUNT(*) FROM experiment WHERE research_id=?', (study_id,)).fetchone()
     return {"id": study_id, "history": completed_history(store, study_id), "hashes": expected, "memory_mb": policy["memory_mb"],
-            "disk_mb": policy["disk_mb"], "seconds": policy["seconds"]["search"]}
+            "disk_mb": policy["disk_mb"], "seconds": policy["seconds"]["search"], 'policy': policy,
+            'experiments_used': base[1], 'overall_deadline': base[0] + policy['seconds']['total'] if base[0] else None}
 
 
 def check_search_input(job):
@@ -69,7 +74,10 @@ def check_search_input(job):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["check"]:
+    if sys.argv[1:] == ['agents']:
+        from .search_agents import run_agents
+        output = run_agents(json.loads(sys.stdin.readline()))
+    elif sys.argv[1:] == ["check"]:
         output = check_search_input(json.load(sys.stdin))
     elif sys.argv[1:] in (["context"], ["sync"]):
         from .knowledge import retrieve, synchronize

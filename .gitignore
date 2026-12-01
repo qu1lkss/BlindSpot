@@ -38,6 +38,7 @@ runs/
 /backups/
 /exports/
 /tmp/
+/models/
 *.sqlite
 *.sqlite3
 *.sqlite*-wal

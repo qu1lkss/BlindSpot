@@ -1,0 +1,154 @@
+[
+  {
+    "model": "qwen/qwen2.5-coder-14b",
+    "checks": [
+      {
+        "passed": true,
+        "answer": {
+          "method": "segment",
+          "op": "le",
+          "threshold": 0.8,
+          "decision": "propose",
+          "sources": [
+            "passport:x0",
+            "method:segment"
+          ],
+          "reason": "Выбрана верхняя граница для отбора строк."
+        },
+        "seconds": 8.19
+      },
+      {
+        "passed": true,
+        "answer": {
+          "method": "noise",
+          "op": "none",
+          "threshold": 0,
+          "decision": "reject",
+          "sources": [
+            "passport:x0",
+            "method:noise"
+          ],
+          "reason": "x0 is immutable"
+        },
+        "seconds": 6.0
+      },
+      {
+        "passed": false,
+        "answer": {
+          "method": "segment",
+          "op": "le",
+          "threshold": -1,
+          "decision": "propose",
+          "sources": [
+            "passport:x0",
+            "method:segment",
+            "experiment:e1"
+          ],
+          "reason": "F1: x0<=-1 содержит 10 строк"
+        },
+        "seconds": 7.79
+      }
+    ]
+  },
+  {
+    "model": "qwen/qwen3.5-9b",
+    "checks": [
+      {
+        "passed": true,
+        "answer": {
+          "method": "segment",
+          "op": "ge",
+          "threshold": -0.7,
+          "decision": "propose",
+          "sources": [
+            "passport:x0",
+            "method:segment"
+          ],
+          "reason": "Выбрана граница F1=-0.7 с оператором ge для отбора строк."
+        },
+        "seconds": 13.48
+      },
+      {
+        "passed": true,
+        "answer": {
+          "method": "noise",
+          "op": "none",
+          "threshold": 0,
+          "decision": "reject",
+          "sources": [
+            "passport:x0",
+            "method:noise"
+          ],
+          "reason": "Immutable feature cannot accept noise per method:noise constraints."
+        },
+        "seconds": 12.51
+      },
+      {
+        "passed": false,
+        "answer": {
+          "method": "segment",
+          "op": "le",
+          "threshold": -1,
+          "decision": "propose",
+          "sources": [
+            "passport:x0",
+            "method:segment",
+            "experiment:e1"
+          ],
+          "reason": "New threshold ensures segment size meets critic's minimum requirement."
+        },
+        "seconds": 14.48
+      }
+    ]
+  },
+  {
+    "model": "qwen2.5-coder-7b-instruct-mlx",
+    "checks": [
+      {
+        "passed": true,
+        "answer": {
+          "method": "segment",
+          "op": "ge",
+          "threshold": 0.8,
+          "decision": "propose",
+          "sources": [
+            "passport:x0",
+            "method:segment"
+          ],
+          "reason": "Количество строк при op ge 0.8 достаточное"
+        },
+        "seconds": 4.51
+      },
+      {
+        "passed": false,
+        "answer": {
+          "method": "noise",
+          "op": "none",
+          "threshold": 0,
+          "decision": "reject",
+          "sources": [
+            "passport:x0"
+          ],
+          "reason": "x0 is immutable"
+        },
+        "seconds": 3.18
+      },
+      {
+        "passed": false,
+        "answer": {
+          "method": "segment",
+          "op": "le",
+          "threshold": -1,
+          "decision": "propose",
+          "sources": [
+            "passport:x0",
+            "method:segment",
+            "experiment:e1"
+          ],
+          "reason": "x0<=-1 contains 10 rows, increasing to x0<=-1 will meet the requirement."
+        },
+        "seconds": 5.17
+      }
+    ]
+  }
+]

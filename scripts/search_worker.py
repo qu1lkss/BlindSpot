@@ -3,6 +3,8 @@
 import argparse
 import json
 import subprocess
+import selectors
+import tempfile
 from time import time
 from uuid import UUID, uuid4
 
@@ -27,8 +29,10 @@ def launch(study_id, project, control_id_sha256=None, *, action="check", task=No
     name = "blindspot-search-" + job["task_id"]
     version = "versions/" + study_id
     mount = f"type=volume,src={volume},volume-nocopy,volume-subpath={version}/"
+    if action == 'agents' and job.get('overall_deadline'):
+        deadline = min(deadline or job['overall_deadline'], job['overall_deadline'])
     try:
-        output = docker(
+        command = [
             "run", "--rm", "-i", "--pull", "never", "--name", name, "--network", "none",
             "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
             "--user", "10001:10001", "--cpus", "1", "--memory", f"{job['memory_mb']}m",
@@ -38,12 +42,59 @@ def launch(study_id, project, control_id_sha256=None, *, action="check", task=No
             "--mount", mount + "search-work,dst=/index",
             "--tmpfs", f"/work:rw,nosuid,nodev,mode=0700,uid=10001,gid=10001,size={job['disk_mb']}m",
             container["Image"], "python", "-m", "blindspot.isolation", action,
-            input=json.dumps(job), stderr=subprocess.PIPE, timeout=min(job["seconds"], max(0, deadline-time())) if deadline else job["seconds"],
-        )
-    except (KeyboardInterrupt, subprocess.TimeoutExpired):
+        ]
+        timeout = min(job['seconds'], max(0, deadline-time())) if deadline else job['seconds']
+        if action == 'agents':
+            from model_api import LocalAPI
+            api = LocalAPI(job['policy']['language'], job['policy']['seed'])
+            return relay(command, job, time()+timeout, api)
+        output = docker(*command, input=json.dumps(job), stderr=subprocess.PIPE, timeout=timeout)
+    except (KeyboardInterrupt, subprocess.TimeoutExpired, TimeoutError):
         subprocess.run(["docker", "rm", "-f", name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         raise
+    finally:
+        if action == 'agents':
+            subprocess.run(['docker', 'rm', '-f', name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return json.loads(output)
+
+
+def relay(command, job, deadline, api):
+    """Контейнер видит только ответы на собственные запросы, без сети хоста."""
+    with tempfile.TemporaryFile(mode='w+') as errors, subprocess.Popen(
+        ['docker', *command], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors,
+        text=True, bufsize=1,
+    ) as process:
+        try:
+            process.stdin.write(json.dumps(job)+'\n')
+            process.stdin.flush()
+            with selectors.DefaultSelector() as selector:
+                selector.register(process.stdout, selectors.EVENT_READ)
+                while True:
+                    remaining=deadline-time()
+                    if remaining<=0 or not selector.select(remaining):
+                        raise TimeoutError('Истёк срок поиска.')
+                    line=process.stdout.readline(1024*1024+1)
+                    if not line:
+                        errors.seek(0)
+                        raise ValueError('Поисковый процесс завершился без результата: '+errors.read()[-1500:])
+                    if len(line)>1024*1024:
+                        raise ValueError('Превышен размер сообщения поискового процесса.')
+                    event=json.loads(line)
+                    if event.get('type')!='model_request':
+                        process.wait(timeout=max(.001,deadline-time()))
+                        if process.returncode:
+                            raise ValueError('Поисковый процесс завершился с ошибкой.')
+                        return event
+                    try:
+                        response={'raw':api.generate(event,deadline)}
+                    except (ValueError,OSError,TimeoutError,KeyError) as error:
+                        response={'error':str(error)[:2000]}
+                    process.stdin.write(json.dumps(response,ensure_ascii=False)+'\n')
+                    process.stdin.flush()
+        finally:
+            if process.poll() is None:
+                process.kill()
+            process.wait()
 
 
 if __name__ == "__main__":

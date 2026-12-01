@@ -77,6 +77,22 @@ class Seconds(Schema):
     export: Annotated[Positive, Field(le=600)]
 
 
+class LanguagePolicy(Schema):
+    model: Text
+    model_key: Text
+    sha256: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
+    runtime: Text
+    transport: Literal['local_stdio'] = 'local_stdio'
+    prompt_version: Literal['2'] = '2'
+    max_calls: Annotated[int, Field(ge=2, le=200)] = 40
+    retries: Annotated[int, Field(ge=0, le=2)] = 1
+    call_seconds: Annotated[int, Field(ge=1, le=300)] = 120
+    max_tokens: Annotated[int, Field(ge=64, le=2048)] = 768
+    context_tokens: Annotated[int, Field(ge=4096, le=32768)] = 8192
+    temperature: Annotated[float, Field(ge=0, le=1)] = 0.0
+    reasoning: Literal['off'] | None = None
+
+
 class Policy(Schema):
     metrics: list[str]
     threshold: float
@@ -93,6 +109,7 @@ class Policy(Schema):
     disk_mb: Positive
     paid: bool = False
     money_limit: Annotated[float, Field(ge=0)] | None = None
+    language: LanguagePolicy | None = None
 
 
 class Method(Schema):

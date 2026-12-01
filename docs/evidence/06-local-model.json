@@ -1,0 +1,123 @@
+{
+  "study": "985045b0-993e-4185-8d96-bb4db447ddaa",
+  "isolation": {
+    "research_id": "985045b0-993e-4185-8d96-bb4db447ddaa",
+    "rows": 600,
+    "inputs": [
+      "f1.parquet",
+      "methods.json",
+      "model.onnx",
+      "passport.json"
+    ],
+    "network_interfaces": [
+      "lo"
+    ],
+    "socket_visible": false,
+    "database_visible": false,
+    "versions_visible": false,
+    "f2_visible": false,
+    "shared_home_visible": false,
+    "input_readonly": true,
+    "work_writable": true,
+    "control_id_found": null
+  },
+  "result": {
+    "status": "reviewed",
+    "context": {
+      "study_id": "985045b0-993e-4185-8d96-bb4db447ddaa",
+      "method": "segment",
+      "feature": "x0",
+      "query": "Ограничения признака и качество F1",
+      "expression": "\"ограничения\" OR \"признака\" OR \"и\" OR \"качество\" OR \"f1\"",
+      "ranking": "fts5_bm25",
+      "fragments": [
+        {
+          "feature": "x0",
+          "id": "passport:x0",
+          "kind": "passport",
+          "method": null,
+          "origin": "examples/generate.py",
+          "provenance": {
+            "author": "Генератор BlindSpot",
+            "received_at": "2026-11-25T00:00:00Z",
+            "source": "examples/generate.py",
+            "version": "1"
+          },
+          "text": "{\"description\":\"Синтетическое измерение x0\",\"max\":10,\"min\":-10,\"mutable\":false,\"name\":\"x0\",\"nullable\":false,\"precision\":4,\"role\":\"feature\",\"type\":\"number\",\"unit\":\"усл. ед.\"}",
+          "version": "1",
+          "score": null,
+          "selection": "required_key"
+        },
+        {
+          "feature": null,
+          "id": "method:segment",
+          "kind": "method",
+          "method": "segment",
+          "origin": "examples/generate.py",
+          "provenance": {
+            "author": "Генератор BlindSpot",
+            "received_at": "2026-11-25T00:00:00Z",
+            "source": "examples/generate.py",
+            "version": "1"
+          },
+          "text": "{\"evaluation\":\"Сравнение с дополнением\",\"id\":\"segment\",\"impact_limits\":\"Только отбор строк\",\"kind\":\"segment\",\"parameters\":{},\"prerequisites\":\"Числовой признак\",\"ranges\":{},\"version\":\"1\"}",
+          "version": "1",
+          "score": null,
+          "selection": "required_key"
+        },
+        {
+          "feature": null,
+          "id": "experiment:c83100ab-a028-485a-8a9e-d3303d56cd58",
+          "kind": "baseline",
+          "method": "baseline",
+          "origin": "baseline/c83100ab-a028-485a-8a9e-d3303d56cd58.parquet",
+          "provenance": {
+            "experiment_id": "c83100ab-a028-485a-8a9e-d3303d56cd58",
+            "partition": "F1",
+            "source": "baseline/c83100ab-a028-485a-8a9e-d3303d56cd58.parquet",
+            "status": "completed",
+            "study_id": "985045b0-993e-4185-8d96-bb4db447ddaa",
+            "version": "a814513da4c6f6492b63c6b07dc96d5c3ca4fdafa607bccb8973fd6ecc372154"
+          },
+          "text": "{\"accuracy\": 0.9866666666666667, \"macro_f1\": 0.9866660740477355, \"rows\": 600}",
+          "version": "a814513da4c6f6492b63c6b07dc96d5c3ca4fdafa607bccb8973fd6ecc372154",
+          "score": -2.6748451766613064,
+          "selection": "full_text"
+        }
+      ],
+      "query_id": "a80da28cf740de93a7d46fc60dc87716607a37e787730575e624b3d1e60f4e4f"
+    },
+    "proposal": {
+      "method": "segment",
+      "kind": "segment",
+      "feature": "x0",
+      "rule": {
+        "feature": "x0",
+        "op": "ge",
+        "value": 0.718125
+      },
+      "parameters": {},
+      "sources": [
+        "passport:x0",
+        "method:segment",
+        "experiment:c83100ab-a028-485a-8a9e-d3303d56cd58"
+      ],
+      "reason": "Тест с порогом F1 на уровне 0.718125 для признака x0",
+      "label_condition": "",
+      "parent": null,
+      "critic_message": null
+    },
+    "critique": {
+      "decision": "accept",
+      "sources": [
+        "passport:x0",
+        "method:segment",
+        "experiment:c83100ab-a028-485a-8a9e-d3303d56cd58"
+      ],
+      "reason": "Предложение соответствует правилам и использует допустимые методы. Оценка F1 выше порога, установленного в правиле.",
+      "feedback": "Предложение соответствует правилам и использует допустимые методы. Оценка F1 выше порога, установленного в правиле."
+    },
+    "calls_used": 2,
+    "deadline": 1796131965.4286501
+  }
+}
