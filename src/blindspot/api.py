@@ -31,8 +31,10 @@ def create_app(directory: Path) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         from .baseline import expire, fail
+        from .confirmation import interrupt
         store.initialize()
         with store.connection(write=True) as db:
+            interrupt(db)
             for row in db.execute("SELECT research_id,id FROM experiment WHERE status='выполняется'").fetchall():
                 fail(db, *row, "Контроллер перезапущен во время базового расчёта.")
         async def watch_deadlines():
@@ -122,6 +124,18 @@ def create_app(directory: Path) -> FastAPI:
         from .baseline import start
         key, revision = headers
         return start(store, study_id, revision, key)
+
+    @api.post("/studies/{study_id}/freeze")
+    def freeze_plan(study_id: str, headers=Depends(command_headers)):
+        from .confirmation import freeze
+        key, revision = headers
+        return freeze(store, study_id, revision, key)
+
+    @api.post("/studies/{study_id}/confirm")
+    def confirm_plan(study_id: str, headers=Depends(command_headers)):
+        from .confirmation import confirm
+        key, revision = headers
+        return confirm(store, study_id, revision, key)
 
     @api.get("/studies/{study_id}/predictions")
     def predictions(study_id: str):

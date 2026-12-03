@@ -64,6 +64,8 @@ class StudyStore:
             install(db)
             from .search_results import install as install_search
             install_search(db)
+            from .confirmation import install as install_confirmation
+            install_confirmation(db)
 
     def list_studies(self):
         with self.connection() as db:
@@ -94,6 +96,8 @@ class StudyStore:
             if study['preparation'] is not None:
                 limit = json.loads(policy_file.read_text(encoding='utf-8-sig'))['max_candidates']
                 study['candidates'] = [r['experiment_id'] for r in ranked(study['search'], limit)]
+            from .confirmation import view as confirmation_view
+            study["confirmation"] = confirmation_view(db, study_id)
             return study
 
     @staticmethod
