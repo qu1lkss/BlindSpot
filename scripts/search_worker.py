@@ -19,6 +19,10 @@ def launch(study_id, project, control_id_sha256=None, *, action="check", task=No
     controller = docker("compose", "-p", project, "ps", "-q", "controller")
     if not controller:
         raise ValueError("Сначала запустите контроллер Compose.")
+    if action=='agents':
+        recovered=json.loads(docker('exec',controller,'python','-m','blindspot.search_results',study_id,'recover'))
+        if recovered:
+            return {**recovered[-1], 'recovered':True}
     container = json.loads(docker("inspect", controller))[0]
     volume = next(m["Name"] for m in container["Mounts"]
                   if m["Type"] == "volume" and m["Destination"] == "/var/lib/blindspot")
@@ -47,7 +51,12 @@ def launch(study_id, project, control_id_sha256=None, *, action="check", task=No
         if action == 'agents':
             from model_api import LocalAPI
             api = LocalAPI(job['policy']['language'], job['policy']['seed'])
-            return relay(command, job, time()+timeout, api)
+            result = relay(command, job, time()+timeout, api)
+            if result.get('decision_id'):
+                published=json.loads(docker('exec', controller, 'python', '-m', 'blindspot.search_results',
+                                            study_id, result['decision_id']))
+                return {**published, 'calls_used':result['calls_used']}
+            return result
         output = docker(*command, input=json.dumps(job), stderr=subprocess.PIPE, timeout=timeout)
     except (KeyboardInterrupt, subprocess.TimeoutExpired, TimeoutError):
         subprocess.run(["docker", "rm", "-f", name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

@@ -60,6 +60,39 @@ def completion_content(body):
         raise ValueError('Неверный формат ответа локальной модели.') from error
 
 
+def verify_weights(model, directory, studio_home=None):
+    """Связываем каталог с локальным реестром, а не с введённым названием."""
+    home=Path(studio_home) if studio_home else Path.home()/'.lmstudio'
+    root=home/'models'
+    key=model['key']
+    manifest=home/'hub/models'/key/'manifest.json'
+    if manifest.is_file():
+        data=json.loads(manifest.read_text())
+        names={name.lower() for dep in data['dependencies'] if dep.get('purpose')=='baseModel'
+               for name in dep['modelKeys']}
+    else:
+        names={key.lower()}
+    candidates=[]
+    for folder in root.glob('*/*'):
+        if not folder.is_dir() or not ({folder.name.lower(),folder.relative_to(root).as_posix().lower()} & names):
+            continue
+        if model['format']=='mlx':
+            config=folder/'config.json'
+            if not config.exists() or not list(folder.glob('*.safetensors')):
+                continue
+            bits=json.loads(config.read_text()).get('quantization',{}).get('bits')
+            if bits!=model['quantization']['bits_per_weight']:
+                continue
+        else:
+            # Несколько вариантов в одном каталоге нельзя однозначно связать с SHA.
+            files=list(folder.glob('*.gguf'))
+            if len(files)!=1 or model['quantization']['name'].lower() not in files[0].name.lower():
+                continue
+        candidates.append(folder.resolve())
+    if len(candidates)!=1 or Path(directory).resolve()!=candidates[0]:
+        raise ValueError('Каталог весов не совпадает с выбранной моделью в реестре LM Studio.')
+
+
 class LocalAPI:
     def __init__(self, policy, seed, config_path='models/local.json'):
         self.policy, self.seed = policy, seed
@@ -84,6 +117,7 @@ class LocalAPI:
                          for i in m.get('loaded_instances',[]))),None)
         if loaded is None:
             raise ValueError('Нужная модель не загружена с контекстом из регламента.')
+        verify_weights(loaded, json.loads(self.config_path.read_text())['weights_dir'])
         prompt=event['prompt']
         body={'model':self.policy['model'],'messages':[{'role':'system','content':prompt['system']},
               {'role':'user','content':json.dumps({'context':prompt['context'],'task':prompt['task'],'response_schema':event['schema']},ensure_ascii=False)}],

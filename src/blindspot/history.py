@@ -23,4 +23,5 @@ def completed_history(store, study):
             history.append({"study_id":study, "partition":"F1", "status":"completed", "id":row["id"],
                             "version":version, "method":"baseline", "feature":None, "origin":row["path"],
                             "summary":text})
-    return history
+    from .search_results import history as search_history
+    return history + search_history(store, study)

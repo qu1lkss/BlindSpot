@@ -146,6 +146,27 @@ def generation_schema(role, context, payload):
     return schema
 
 
+def validate_bindings(value, schema):
+    """Проверяем ограничения конкретного запроса поверх общей Pydantic-схемы."""
+    if 'const' in schema and value != schema['const']:
+        raise ValueError('Ответ изменил зафиксированное поле запроса.')
+    if 'enum' in schema and value not in schema['enum']:
+        raise ValueError('Ответ выбрал значение вне разрешённых кандидатов.')
+    if 'minimum' in schema and value < schema['minimum'] or 'maximum' in schema and value > schema['maximum']:
+        raise ValueError('Параметр вышел за пределы запроса.')
+    if isinstance(value, dict):
+        props=schema.get('properties', {})
+        if schema.get('additionalProperties') is False and set(value)-set(props):
+            raise ValueError('Ответ содержит лишние поля.')
+        if set(schema.get('required', []))-set(value):
+            raise ValueError('В ответе отсутствует обязательное поле.')
+        for key, item in value.items():
+            validate_bindings(item, props.get(key, {}))
+    elif isinstance(value, list):
+        for item in value:
+            validate_bindings(item, schema.get('items', {}))
+
+
 def ask(role, context, payload, policy, ledger, generate):
     schema = Proposal if role == 'researcher' else Critique
     output_schema = generation_schema(role, context, payload)
@@ -161,8 +182,9 @@ def ask(role, context, payload, policy, ledger, generate):
             if time.time() >= deadline:
                 raise TimeoutError('Истёк срок обращения к модели.')
             result = validate_response(role, raw, context)
+            validate_bindings(result, output_schema)
             record.update(status='ok', response=result)
-        except (ValueError, OSError, TimeoutError, KeyError) as exc:
+        except (ValueError, OSError, TimeoutError, KeyError, TypeError) as exc:
             record.update(status='error', reason=f'{type(exc).__name__}: {str(exc)[:1500]}')
             ledger.finish(record)
             if attempt == policy.retries:

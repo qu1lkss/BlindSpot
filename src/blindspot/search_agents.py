@@ -7,7 +7,9 @@ import time
 from .input_schema import LanguagePolicy
 from .isolation import check_search_input
 from .knowledge import retrieve
-from .language import Ledger, LocalModel, ask
+from .language import Ledger, LocalModel
+from .search_round import run_round
+from .experiment_compute import compute_experiment
 
 
 def run_agents(job):
@@ -37,12 +39,11 @@ def run_agents(job):
         if candidates is None:
             candidates = pc.quantile(column, q=[.25, .5, .75]).to_pylist()
         model = LocalModel()
-        try:
-            proposal = ask('researcher', context, {'candidates': candidates,
-                           'operators': ['le', 'ge', 'eq'] if descriptor['type'] in ('number', 'integer') and not descriptor.get('categories') else ['eq'],
-                           'parent': job.get('parent'), 'critic_message': job.get('critic_message')}, policy, ledger, model)
-            critique = ask('critic', context, {'proposal': proposal, 'measurements': job['history']}, policy, ledger, model)
-            return {'status': 'reviewed', 'context': context, 'proposal': proposal, 'critique': critique,
-                    'calls_used': ledger.used(), 'deadline': ledger.deadline}
-        except ValueError as exc:
-            return {'status': 'error', 'reason': str(exc), 'context': context, 'calls_used': ledger.used()}
+        catalog = json.loads((folder / 'methods.json').read_text(encoding='utf-8-sig'))
+        payload = {'candidates': candidates, 'history': job['history'],
+                   'operators': ['le', 'ge', 'eq'] if descriptor['type'] in ('number', 'integer') and not descriptor.get('categories') else ['eq'],
+                   'parent': job.get('parent'), 'critic_message': job.get('critic_message')}
+        return run_round(context, payload, passport, catalog, policy, ledger, model,
+                         lambda spec: compute_experiment(folder, work, spec),
+                         baseline_used=job['experiments_used'], seed=job['policy']['seed'],
+                         max_experiments=min(job['policy']['search_experiments'], job['policy']['max_experiments']))

@@ -2,7 +2,7 @@
 import argparse
 import json
 from pathlib import Path
-from model_api import fingerprint, runtime_version, request
+from model_api import fingerprint, runtime_version, request, verify_weights
 
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--weights',type=Path,required=True)
@@ -12,6 +12,7 @@ args=parser.parse_args()
 models=request('/api/v1/models')['models']
 model=next(m for m in models if any(i['id']==args.model for i in m.get('loaded_instances',[])))
 instance=next(i for i in model['loaded_instances'] if i['id']==args.model)
+verify_weights(model,args.weights)
 language={'model':args.model,'model_key':model['key'],'sha256':fingerprint(args.weights),
           'runtime':runtime_version(),'context_tokens':instance['config']['context_length']}
 if 'reasoning' in model.get('capabilities',{}):

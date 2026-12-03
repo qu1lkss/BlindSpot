@@ -34,6 +34,11 @@ class Source(Schema):
     version: Text
 
 
+class MutationLimits(Schema):
+    noise_abs_max: Annotated[float, Field(gt=0)] | None = None
+    missing_probability_max: Annotated[float, Field(gt=0, le=1)] | None = None
+
+
 class Column(Schema):
     name: Text
     description: Text
@@ -47,6 +52,7 @@ class Column(Schema):
     categories: list[str | int | bool] | None = None
     mutable: bool = False
     label_condition: Text | None = None
+    mutation: MutationLimits | None = None
 
 
 class Tensor(Schema):
@@ -167,6 +173,13 @@ def check_passport(passport):
                 require(col.min is not None and col.max is not None, key, "Задайте обе границы допустимого диапазона.")
         if col.mutable:
             require(col.label_condition, f"{key}.label_condition", "Опишите условия сохранения правильного класса.")
+        if col.mutation:
+            require(col.mutable, f'{key}.mutation', 'Пределы воздействия требуют разрешения изменения.')
+            if col.mutation.noise_abs_max is not None:
+                require(col.type == 'number' and col.categories is None, f'{key}.mutation.noise_abs_max',
+                        'Шум поддержан для непрерывного числового признака.')
+            if col.mutation.missing_probability_max is not None:
+                require(col.nullable, f'{key}.mutation.missing_probability_max', 'Для пропусков нужен nullable=true.')
         if col.min is not None or col.max is not None:
             require(col.type in ("integer", "number") and col.min is not None and col.max is not None and col.min <= col.max,
                     key, "Нужны упорядоченные числовые границы min и max.")

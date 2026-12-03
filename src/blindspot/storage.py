@@ -62,6 +62,8 @@ class StudyStore:
             install_schema(db)
             from .baseline import install
             install(db)
+            from .search_results import install as install_search
+            install_search(db)
 
     def list_studies(self):
         with self.connection() as db:
@@ -85,6 +87,8 @@ class StudyStore:
             study["preparation"] = json.loads(prep[0]) if prep else None
             from .baseline import snapshot
             study["baseline"] = snapshot(db,study_id)
+            from .search_results import snapshot as search_snapshot
+            study["search"] = search_snapshot(db,study_id)
             return study
 
     @staticmethod
