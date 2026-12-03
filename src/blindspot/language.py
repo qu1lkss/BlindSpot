@@ -40,8 +40,9 @@ PROMPTS = {
         '{"op":"le","feature":"name","value":0.0}, or eq, ge, in (value is a list), '
         'or {"op":"and","args":[two rules]}. Use F1 quantiles for numeric thresholds. '
         'For segment parameters={}, label_condition="". For transformations rule={}. '
-        'For first proposal parent and critic_message are null. Refinements must cite both. '
-        'Return JSON only, with concise Russian reason. Source IDs must match the context.',
+        'For the first proposal parent and critic_message are null. In a refinement cite both, include required_source in sources, '
+        'and use the previous F1 result and Critic feedback to explain the changed threshold or category. '
+        'Return JSON only. Keep the Russian reason to one sentence. Source IDs must match the context.',
     'critic': 'You are the search Critic. Review the proposal against supplied rules and F1 measurements. '
         'Recommend accept, refine or reject. Check explicit mutation permission, label preservation, '
         'method limits and support. Return JSON only with concise Russian reason and feedback. '
@@ -170,7 +171,25 @@ def validate_bindings(value, schema):
 def ask(role, context, payload, policy, ledger, generate):
     schema = Proposal if role == 'researcher' else Critique
     output_schema = generation_schema(role, context, payload)
-    prompt = {'system': PROMPTS[role], 'context': context, 'task': payload}
+    model_context = context
+    if payload.get('required_source'):
+        fragments = []
+        for fragment in context['fragments']:
+            if fragment['id'] == payload['required_source']:
+                summary = json.loads(fragment['text'])
+                fragment = {**fragment, 'text': _json({key: summary[key] for key in
+                                                     ('rows', 'selected', 'reference', 'effect')})}
+            fragments.append(fragment)
+        model_context = {**context, 'fragments': fragments}
+    refinement = role == 'researcher' and bool(payload.get('required_source'))
+    if refinement:
+        output_schema = {'type': 'object', 'properties': {
+            'value': {'enum': payload['candidates']}, 'reason': {'type': 'string', 'minLength': 1}},
+            'required': ['value', 'reason'], 'additionalProperties': False}
+    system = ('Choose a new value for the previous rule using its F1 result and the Critic feedback. '
+              'Return JSON with value and one short Russian sentence explaining the choice.'
+              if refinement else PROMPTS[role])
+    prompt = {'system': system, 'context': model_context, 'task': payload}
     for attempt in range(policy.retries + 1):
         record = {'role': role, 'attempt': attempt, 'prompt': prompt, 'policy': policy.model_dump(),
                   'schema': output_schema}
@@ -181,8 +200,22 @@ def ask(role, context, payload, policy, ledger, generate):
             record['raw'] = raw
             if time.time() >= deadline:
                 raise TimeoutError('Истёк срок обращения к модели.')
-            result = validate_response(role, raw, context)
-            validate_bindings(result, output_schema)
+            if refinement:
+                reply = json.loads(raw)
+                if not isinstance(reply, dict):
+                    raise ValueError('Ответ уточнения должен быть объектом.')
+                validate_bindings(reply, output_schema)
+                proposal = {
+                    'method': context['method'], 'feature': context['feature'], 'kind': 'segment',
+                    'rule': {**payload['previous_rule'], 'value': reply['value']}, 'parameters': {},
+                    'sources': ['passport:' + context['feature'], 'method:' + context['method'], payload['required_source']],
+                    'reason': reply['reason'], 'label_condition': '', 'parent': payload['parent'],
+                    'critic_message': payload['critic_message'],
+                }
+                result = validate_response(role, _json(proposal), context)
+            else:
+                result = validate_response(role, raw, context)
+                validate_bindings(result, output_schema)
             record.update(status='ok', response=result)
         except (ValueError, OSError, TimeoutError, KeyError, TypeError) as exc:
             record.update(status='error', reason=f'{type(exc).__name__}: {str(exc)[:1500]}')

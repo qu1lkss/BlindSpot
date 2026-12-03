@@ -132,7 +132,7 @@ def _select(db, method, feature, expression):
     return fragments
 
 
-def retrieve(folder: Path, work: Path, study_id: str, method: str, feature: str, query: str, history: list[dict]) -> dict:
+def retrieve(folder: Path, work: Path, study_id: str, method: str, feature: str, query: str, history: list[dict], *, previous_experiment=None) -> dict:
     """Сохранить новые завершённые опыты, подобрать контекст и записать доказательства одной транзакцией.
 
     Один рабочий каталог соответствует одной неизменяемой версии. История может
@@ -159,6 +159,14 @@ def retrieve(folder: Path, work: Path, study_id: str, method: str, feature: str,
         _synchronize(db, materials)
         _synchronize(db, completed)
         selected = _select(db, method, feature, expression)
+        if previous_experiment is not None:
+            reference = "experiment:" + previous_experiment
+            previous = next((document for document in completed if document["id"] == reference
+                             and document["method"] == method and document["feature"] == feature), None)
+            if previous is None:
+                raise ValueError("Предыдущий опыт отсутствует в истории F1.")
+            selected = [{**previous, "score": None, "selection": "refinement_parent"}] + [
+                fragment for fragment in selected if fragment["kind"] in ("passport", "method")]
         result = {"study_id": study_id, "method": method, "feature": feature, "query": query,
                   "expression": expression, "ranking": "fts5_bm25", "fragments": selected}
         query_id = _hash(_json(result))

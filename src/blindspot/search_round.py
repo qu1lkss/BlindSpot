@@ -8,7 +8,7 @@ def run_round(context, payload, passport, catalog, policy, ledger, model, experi
     before = ledger.used()
     try:
         proposal = ask('researcher', context, payload, policy, ledger, model)
-        critique = ask('critic', context, {'proposal': proposal, 'measurements': payload.get('history', [])},
+        critique = ask('critic', context, {'proposal': proposal, 'required_source': payload.get('required_source')},
                        policy, ledger, model)
     except ValueError as exc:
         return {'status': 'error', 'reason': str(exc), 'context': context, 'calls_used': ledger.used()}
