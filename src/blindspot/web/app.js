@@ -16,6 +16,8 @@ function setBusy(value) {
   busy = value;
   byId("start").disabled = value;
   byId("prepare").disabled = value;
+  byId("freeze").disabled = value;
+  byId("confirm").disabled = value;
   form.querySelector("fieldset").disabled = value;
   byId("refresh").disabled = value;
   byId("new").disabled = value;
@@ -87,6 +89,7 @@ function showStudy(study) {
   detail.hidden = false;
   showBaseline(study);
   showSearch(study.search || []);
+  showConfirmation(study);
 }
 
 const metricFormat = new Intl.NumberFormat("ru-RU", { minimumFractionDigits: 4, maximumFractionDigits: 6 });
@@ -385,4 +388,48 @@ function showSearch(records) {
       effect === null || effect === undefined ? "Не определено" : metricFormat.format(effect),
       record.reason || record.result?.reason || proposal.reason];
   })));
+  for (const record of records) {
+    const details = document.createElement("details");
+    const title = document.createElement("summary");
+    title.textContent = "Основания решения " + record.decision_id;
+    const evidence = document.createElement("p");
+    evidence.textContent = "Исследователь: " + record.proposal.reason
+      + " Критик: " + record.critique.reason
+      + " Источники: " + record.proposal.sources.join(", ")
+      + (record.experiment_id ? ". Опыт F1: " + record.experiment_id : ".");
+    details.append(title, evidence);
+    target.append(details);
+  }
+}
+
+
+function showConfirmation(study) {
+  const report = study.confirmation;
+  const open = study.stage === "поиск";
+  byId("confirmation").hidden = !open && !report;
+  byId("freeze").hidden = !open;
+  byId("confirm").hidden = study.stage !== "план зафиксирован";
+  byId("conclusion").hidden = study.stage !== "итоги";
+  byId("conclusion").href = "/studies/" + encodeURIComponent(study.id) + "/exports/o1";
+  const count = report?.plan.m ?? study.candidates?.length ?? 0;
+  byId("confirmation-state").textContent = "Кандидатов: " + count + ". " + (report
+    ? (report.opened ? "F2 открыта после фиксации." : "План зафиксирован, F2 закрыта.")
+    : "Проверьте список опытов перед фиксацией.");
+  const table = byId("confirmation-table");
+  table.replaceChildren();
+  if (report?.results?.length) {
+    const number = value => value == null ? "Не определено" : metricFormat.format(value);
+    table.append(makeTable("Решения на F2", ["Опыт F1", "Снижение accuracy", "Нижняя граница", "Решение", "Основание"],
+      report.results.map(result => [result.candidate_id, number(result.measurements?.effect),
+        number(result.lower), result.status, result.reason])));
+  }
+}
+
+for (const action of ["freeze", "confirm"]) {
+  byId(action).addEventListener("click", () => runCommand(async () => {
+    const id = currentStudy.id;
+    await studyCommand(action);
+    showStudy(await readStudy(id));
+    activity.textContent = action === "freeze" ? "План зафиксирован." : "Проверка завершена.";
+  }));
 }

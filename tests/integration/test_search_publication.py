@@ -73,3 +73,10 @@ class SearchPublicationTest(unittest.TestCase):
             self.assertEqual(confirm(store, study, confirm_revision, 'confirm'), confirmed)
             with self.assertRaises(StudyError):
                 confirm(store, study, store.detail(study)['revision'], 'other')
+
+            from blindspot.conclusion import conclusion_html
+            html = conclusion_html(store.detail(study))
+            self.assertIn('Заключение BlindSpot', html)
+            self.assertIn(frozen['sha256'], html)
+            self.assertIn(result['experiment_id'], html)
+            self.assertIn(confirmed['results'][0]['spec']['experiment_id'], html)
