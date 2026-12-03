@@ -54,10 +54,10 @@ def transform(rows, column, spec):
     return result
 
 
-def compute_experiment(folder, work, spec):
+def compute_experiment(folder, work, spec, *, data_path=None):
     passport = json.loads((folder / 'passport.json').read_text())
     roles = {c['role']: c['name'] for c in passport['columns']}
-    data = pq.read_table(folder / 'f1.parquet')
+    data = pq.read_table(data_path if data_path is not None else folder / 'f1.parquet')
     rows = data.to_pylist()
     if time.time() >= spec['deadline']:
         raise TimeoutError('Истёк срок опыта.')

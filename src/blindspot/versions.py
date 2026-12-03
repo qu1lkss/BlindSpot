@@ -117,6 +117,9 @@ def prepare_version(store, study_id, revision, key):
                 return cached
             store.check_state(store.row(db, study_id), revision, {"проверена"})
             verified(root, records)
+            from .confirmation import verify_fresh_rows
+            split = json.loads((output / 'split.json').read_text())
+            verify_fresh_rows(db, sources['data'], split['f1_ids'] + split['f2_ids'])
             if monotonic() >= deadline:
                 raise StudyError(409, "prepare_timeout", "Истёк срок подготовки версии.")
             published = root / "prepared"

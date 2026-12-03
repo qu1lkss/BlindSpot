@@ -57,3 +57,19 @@ class SearchPublicationTest(unittest.TestCase):
             with store.connection() as db:
                 record=db.execute("SELECT path FROM artifact WHERE research_id=? AND id=?",(study,result['experiment_id'])).fetchone()
             self.assertTrue((root/record[0]).is_file())
+
+            from blindspot.confirmation import confirm, freeze
+            from blindspot.storage import StudyError
+            final = store.detail(study)
+            frozen = freeze(store, study, final['revision'], 'freeze')
+            self.assertEqual(frozen['plan']['m'], 1)
+            self.assertIsNone(frozen['opened'])
+            self.assertEqual(freeze(store, study, final['revision'], 'freeze'), frozen)
+            confirm_revision = store.detail(study)['revision']
+            confirmed = confirm(store, study, confirm_revision, 'confirm')
+            self.assertIsNotNone(confirmed['opened'])
+            self.assertEqual(confirmed['sha256'], frozen['sha256'])
+            self.assertEqual(confirmed['results'][0]['measurements']['rows'], 400)
+            self.assertEqual(confirm(store, study, confirm_revision, 'confirm'), confirmed)
+            with self.assertRaises(StudyError):
+                confirm(store, study, store.detail(study)['revision'], 'other')
