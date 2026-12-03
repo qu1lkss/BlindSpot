@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 
 from fastapi import Depends, FastAPI, Header, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from .inspection import inspect_inputs
@@ -141,6 +141,24 @@ def create_app(directory: Path) -> FastAPI:
     def conclusion(study_id: str):
         from .conclusion import conclusion_html
         return conclusion_html(store.detail(study_id))
+
+    @api.get("/studies/{study_id}/exports/o2")
+    def export_journal(study_id: str):
+        from .exports import journal
+        data = json.dumps(journal(store, study_id), ensure_ascii=False, indent=2).encode()
+        return Response(data, media_type="application/json", headers={
+            "Content-Disposition": 'attachment; filename="blindspot-o2.json"',
+            "X-Content-SHA256": hashlib.sha256(data).hexdigest(),
+        })
+
+    @api.get("/studies/{study_id}/exports/o3")
+    def export_package(study_id: str):
+        from .exports import package
+        data = package(store, study_id)
+        return Response(data, media_type="application/zip", headers={
+            "Content-Disposition": 'attachment; filename="blindspot-o3.zip"',
+            "X-Content-SHA256": hashlib.sha256(data).hexdigest(),
+        })
 
     @api.get("/studies/{study_id}/predictions")
     def predictions(study_id: str):

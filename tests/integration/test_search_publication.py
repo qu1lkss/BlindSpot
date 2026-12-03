@@ -80,3 +80,20 @@ class SearchPublicationTest(unittest.TestCase):
             self.assertIn(frozen['sha256'], html)
             self.assertIn(result['experiment_id'], html)
             self.assertIn(confirmed['results'][0]['spec']['experiment_id'], html)
+
+            from zipfile import ZipFile
+            from blindspot.exports import package, replay
+            archive_path = Path(tmp) / 'o3.zip'
+            archive_path.write_bytes(package(store, study))
+            replay_dir = Path(tmp) / 'replay'
+            replay_dir.mkdir()
+            repeated = replay(archive_path, replay_dir, result['experiment_id'])
+            self.assertEqual(repeated['model_calls'], 0)
+            self.assertEqual(repeated['effect_difference'], 0)
+            self.assertEqual(repeated['result']['sha256'], result['result']['sha256'])
+            corrupt = Path(tmp) / 'corrupt.zip'
+            with ZipFile(archive_path) as original, ZipFile(corrupt, 'w') as bad:
+                for name in original.namelist():
+                    bad.writestr(name, b'broken' if name == 'o2.json' else original.read(name))
+            with self.assertRaisesRegex(ValueError, 'Контрольная сумма'):
+                replay(corrupt, replay_dir, result['experiment_id'])

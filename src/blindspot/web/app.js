@@ -410,7 +410,12 @@ function showConfirmation(study) {
   byId("freeze").hidden = !open;
   byId("confirm").hidden = study.stage !== "план зафиксирован";
   byId("conclusion").hidden = study.stage !== "итоги";
-  byId("conclusion").href = "/studies/" + encodeURIComponent(study.id) + "/exports/o1";
+  const exportsPath = "/studies/" + encodeURIComponent(study.id) + "/exports/";
+  byId("conclusion").href = exportsPath + "o1";
+  byId("journal").hidden = !report && study.search.length === 0;
+  byId("journal").href = exportsPath + "o2";
+  byId("replay-package").hidden = study.stage !== "итоги";
+  byId("replay-package").href = exportsPath + "o3";
   const count = report?.plan.m ?? study.candidates?.length ?? 0;
   byId("confirmation-state").textContent = "Кандидатов: " + count + ". " + (report
     ? (report.opened ? "F2 открыта после фиксации." : "План зафиксирован, F2 закрыта.")
