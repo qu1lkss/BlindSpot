@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 
 from fastapi import Depends, FastAPI, Header, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .inspection import inspect_inputs
@@ -136,6 +136,11 @@ def create_app(directory: Path) -> FastAPI:
         from .confirmation import confirm
         key, revision = headers
         return confirm(store, study_id, revision, key)
+
+    @api.get("/studies/{study_id}/exports/o1", response_class=HTMLResponse)
+    def conclusion(study_id: str):
+        from .conclusion import conclusion_html
+        return conclusion_html(store.detail(study_id))
 
     @api.get("/studies/{study_id}/predictions")
     def predictions(study_id: str):

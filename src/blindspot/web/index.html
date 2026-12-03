@@ -64,6 +64,14 @@
           <div id="metrics"></div>
           <a id="predictions" hidden download>Скачать прогнозы по строкам (Parquet)</a>
         </section>
+        <section id="confirmation" hidden aria-labelledby="confirmation-title">
+          <h3 id="confirmation-title">Независимая проверка на F2</h3>
+          <p id="confirmation-state"></p>
+          <button id="freeze" type="button">Зафиксировать план</button>
+          <button id="confirm" type="button">Проверить на F2</button>
+          <a id="conclusion" hidden>Открыть заключение</a>
+          <div id="confirmation-table"></div>
+        </section>
         <section id="search-results" hidden aria-labelledby="search-title">
           <h3 id="search-title">Поисковые опыты и решения допуска</h3>
           <p>Это результаты поиска на F1. Независимое подтверждение ещё не проводилось.</p>
