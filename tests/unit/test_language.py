@@ -78,3 +78,26 @@ class LanguageTest(unittest.TestCase):
             self.assertLessEqual(reopened.deadline, ledger.deadline)
             with self.assertRaises(ValueError):
                 Ledger(Path(tmp), 'other', policy, time.time()+300)
+
+    def test_refinement_keeps_parent_and_only_changes_allowed_value(self):
+        from blindspot.language import Ledger, ask
+        from blindspot.input_schema import LanguagePolicy
+        with tempfile.TemporaryDirectory() as directory:
+            policy = LanguagePolicy(model='test', model_key='test', sha256='0'*64, runtime='test', retries=0)
+            ledger = Ledger(directory, 'study', policy, time.time() + 30)
+            context = {'method': 'segment', 'feature': 'x', 'fragments': [
+                {'id': 'method:segment', 'text': '{"kind":"segment"}'},
+                {'id': 'passport:x', 'text': '{}'},
+                {'id': 'experiment:one', 'text': '{"rows":100,"selected":25,"reference":75,"effect":0.1}'},
+            ]}
+            payload = {'required_source': 'experiment:one', 'parent': 'decision-one',
+                       'critic_message': 'critic-one', 'candidates': [2, 3],
+                       'previous_rule': {'op': 'ge', 'feature': 'x', 'value': 1}}
+            result = ask('researcher', context, payload, policy, ledger,
+                         lambda *_: '{"value":2,"reason":"Проверим более узкую группу."}')
+            self.assertEqual(result['rule']['value'], 2)
+            self.assertIn('experiment:one', result['sources'])
+            self.assertEqual((result['parent'], result['critic_message']), ('decision-one', 'critic-one'))
+            with self.assertRaisesRegex(ValueError, 'кандидатов'):
+                ask('researcher', context, payload, policy, ledger,
+                    lambda *_: '{"value":1,"reason":"Повтор."}')

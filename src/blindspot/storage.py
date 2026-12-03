@@ -89,6 +89,11 @@ class StudyStore:
             study["baseline"] = snapshot(db,study_id)
             from .search_results import snapshot as search_snapshot
             study["search"] = search_snapshot(db,study_id)
+            from .candidates import ranked
+            policy_file = self.versions / study_id / 'inputs/policy.json'
+            if study['preparation'] is not None:
+                limit = json.loads(policy_file.read_text(encoding='utf-8-sig'))['max_candidates']
+                study['candidates'] = [r['experiment_id'] for r in ranked(study['search'], limit)]
             return study
 
     @staticmethod

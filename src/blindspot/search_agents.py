@@ -27,7 +27,17 @@ def run_agents(job):
         check_search_input(job)
         if time.time() >= ledger.deadline:
             raise ValueError('Исчерпан срок поиска.')
-        context = retrieve(folder, work, job['id'], job['method'], job['feature'], job['query'], job['history'])
+        parent = None
+        if job.get('parent'):
+            with ledger.connect() as db:
+                row = db.execute('SELECT record FROM admission WHERE id=?', (job['parent'],)).fetchone()
+            if row is None:
+                raise ValueError('Предыдущая гипотеза не найдена.')
+            parent = json.loads(row[0])
+            if parent['status'] != 'completed' or not parent.get('critic_call_id'):
+                raise ValueError('Для уточнения нужен сохранённый опыт с решением Критика.')
+        context = retrieve(folder, work, job['id'], job['method'], job['feature'], job['query'], job['history'],
+                           previous_experiment=parent['experiment_id'] if parent else None)
         import pyarrow.compute as pc
         import pyarrow.parquet as pq
         column = pq.read_table(folder / 'f1.parquet', columns=[job['feature']])[job['feature']]
@@ -40,9 +50,21 @@ def run_agents(job):
             candidates = pc.quantile(column, q=[.25, .5, .75]).to_pylist()
         model = LocalModel()
         catalog = json.loads((folder / 'methods.json').read_text(encoding='utf-8-sig'))
-        payload = {'candidates': candidates, 'history': job['history'],
+        candidates = list(dict.fromkeys(value for value in candidates if value is not None))
+        payload = {'candidates': candidates,
                    'operators': ['le', 'ge', 'eq'] if descriptor['type'] in ('number', 'integer') and not descriptor.get('categories') else ['eq'],
-                   'parent': job.get('parent'), 'critic_message': job.get('critic_message')}
+                   'parent': job.get('parent'), 'critic_message': parent['critic_call_id'] if parent else None}
+        if parent:
+            rule = parent['parameters']['rule']
+            if parent['parameters']['kind'] != 'segment':
+                raise ValueError('Этот цикл уточняет условия сегмента.')
+            payload.update(previous_rule=rule, feedback=parent['critique']['feedback'],
+                           required_source='experiment:' + parent['experiment_id'])
+            payload['operators'] = [rule['op']]
+            payload['candidates'] = [value for value in candidates if value != rule['value']]
+        if not payload['candidates'] and any(
+                method['id'] == job['method'] and method['kind'] == 'segment' for method in catalog['methods']):
+            return {'status': 'stopped', 'reason': 'Нет другого порога или категории.', 'calls_used': ledger.used()}
         return run_round(context, payload, passport, catalog, policy, ledger, model,
                          lambda spec: compute_experiment(folder, work, spec),
                          baseline_used=job['experiments_used'], seed=job['policy']['seed'],
