@@ -33,7 +33,7 @@ def search_spec(store, study_id):
     from .input_schema import Policy
     policy = Policy.model_validate(policy).model_dump()
     with store.connection() as db:
-        base = db.execute('SELECT MIN(started),COUNT(*) FROM experiment WHERE research_id=?', (study_id,)).fetchone()
+        base = db.execute("SELECT MIN(started),COUNT(*) FROM experiment WHERE research_id=? AND kind='baseline'", (study_id,)).fetchone()
     return {"id": study_id, "history": completed_history(store, study_id), "hashes": expected, "memory_mb": policy["memory_mb"],
             "disk_mb": policy["disk_mb"], "seconds": policy["seconds"]["search"], 'policy': policy,
             'experiments_used': base[1], 'overall_deadline': base[0] + policy['seconds']['total'] if base[0] else None}

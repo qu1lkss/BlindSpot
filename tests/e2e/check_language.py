@@ -31,7 +31,8 @@ isolation = launch('scripts/search_worker.py', study['id'], '--project', args.pr
 assert isolation['network_interfaces'] == ['lo'] and not isolation['f2_visible'], isolation
 result = launch('scripts/search_agents.py', study['id'], '--project', args.project,
                 '--method', 'segment', '--feature', 'x0')
-assert result['status'] == 'reviewed', result
+assert result['status'] == 'completed', result
+assert result['experiment_id'] and result['result']['rows'] == 600, result
 assert result['proposal']['sources'] and result['critique']['decision'] in ('accept','refine','reject')
 args.output.parent.mkdir(parents=True, exist_ok=True)
 args.output.write_text(json.dumps({'study': study['id'], 'isolation': isolation, 'result': result}, ensure_ascii=False, indent=2))

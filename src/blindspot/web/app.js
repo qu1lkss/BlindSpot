@@ -86,6 +86,7 @@ function showStudy(study) {
   submit.hidden = !form.hidden;
   detail.hidden = false;
   showBaseline(study);
+  showSearch(study.search || []);
 }
 
 const metricFormat = new Intl.NumberFormat("ru-RU", { minimumFractionDigits: 4, maximumFractionDigits: 6 });
@@ -358,3 +359,30 @@ byId("start").addEventListener("click", () => runCommand(async () => {
   showStudy(await readStudy(id));
   activity.textContent = "";
 }));
+
+
+function ruleText(rule) {
+  if (rule.op === "and") return rule.args.map(ruleText).join(" и ");
+  const signs = { le: "≤", ge: "≥", eq: "=", in: "в списке" };
+  return rule.feature + " " + signs[rule.op] + " " + (Array.isArray(rule.value) ? rule.value.join(", ") : rule.value);
+}
+
+function showSearch(records) {
+  byId("search-results").hidden = records.length === 0;
+  const target = byId("search-table");
+  target.replaceChildren();
+  if (!records.length) return;
+  const labels = { completed: "Опыт сохранён", rejected: "Запуск запрещён", error: "Ошибка опыта" };
+  const kinds = { segment: "Сегмент", noise: "Шум", missing: "Пропуски" };
+  target.append(makeTable("Проверенные предложения", ["Проверка", "Условие", "Результат", "Снижение accuracy", "Пояснение"], records.map(record => {
+    const proposal = record.proposal;
+    const spec = record.parameters;
+    const condition = !spec ? proposal.feature : spec.kind === "segment" ? ruleText(spec.rule)
+      : spec.feature + (spec.kind === "noise" ? ": шум до " + spec.parameters.amplitude
+        : ": вероятность пропуска " + metricFormat.format(spec.parameters.fraction * 100) + "%");
+    const effect = record.result?.effect;
+    return [kinds[proposal.kind] || proposal.kind, condition, labels[record.status] || record.status,
+      effect === null || effect === undefined ? "Не определено" : metricFormat.format(effect),
+      record.reason || record.result?.reason || proposal.reason];
+  })));
+}
