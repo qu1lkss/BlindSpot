@@ -26,5 +26,7 @@
     "total": 3600,
     "report": 300,
     "export": 600
-  }
+  },
+  "paid": false,
+  "language": null
 }

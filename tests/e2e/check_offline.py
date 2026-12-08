@@ -14,7 +14,7 @@ import os
 with TemporaryDirectory() as temp:
     server = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "blindspot.api:app", "--port", "8000"],
-        env={**os.environ, "BLINDSPOT_DATA": temp},
+        env={**os.environ, "BLINDSPOT_DATA": temp, "BLINDSPOT_ACCESS_MODE": "local"},
     )
     try:
         deadline = monotonic() + 10

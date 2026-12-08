@@ -128,8 +128,20 @@ def execute(work, proposal, critique, context, passport, catalog, *, deadline, m
             admitted, signature = check(proposal, critique, context, passport, catalog)
             if admitted['parent'] is not None:
                 parent = db.execute('SELECT record FROM admission WHERE id=?', (admitted['parent'],)).fetchone()
-                require(parent is not None and admitted['critic_message'] == json.loads(parent[0]).get('critic_call_id'),
-                        'Не найдена исходная гипотеза или её замечание Критика.')
+                require(parent is not None, 'Не найдена исходная гипотеза.')
+                previous = json.loads(parent[0])
+                if previous['status'] == 'completed':
+                    require(db.execute("SELECT 1 FROM sqlite_master WHERE name='call'").fetchone(),
+                            'Не найден журнал Критика.')
+                    event = db.execute('SELECT record FROM call WHERE id=?', (admitted['critic_message'],)).fetchone()
+                    review = json.loads(event[0]) if event else {}
+                    require(review.get('role') == 'result_critic' and review.get('status') == 'ok'
+                            and review['prompt']['task']['parent'] == admitted['parent']
+                            and review['response']['decision'] == 'refine', 'Не найдено замечание по результату опыта.')
+                else:
+                    require(previous['status'] == 'rejected' and previous['critique']['decision'] == 'refine'
+                            and previous['critic_call_id'] == admitted['critic_message'],
+                            'Нет запроса Критика на исправление предложения.')
             require(time.time() < deadline, 'Исчерпан срок поиска.')
             used = db.execute('SELECT COUNT(*) FROM search_experiment').fetchone()[0]
             require(used + baseline_used < max_experiments, 'Исчерпан бюджет опытов.')

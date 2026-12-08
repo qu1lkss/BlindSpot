@@ -1,0 +1,21 @@
+[Unit]
+Description=BlindSpot API and storage
+After=docker.service
+Requires=docker.service
+RequiresMountsFor=/srv/blindspot
+ConditionPathIsMountPoint=/srv/blindspot
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/blindspot
+Environment=COMPOSE_FILE=/opt/blindspot/compose.yaml:/opt/blindspot/deploy/compose.vm.yaml
+RuntimeDirectory=blindspot-api
+ExecStartPre=/usr/bin/install -d -m 0750 -o 10001 -g www-data /run/blindspot-api
+ExecStart=/usr/bin/docker compose -p blindspot-vm up -d --no-build --wait controller
+ExecStop=/usr/bin/docker compose -p blindspot-vm stop controller
+TimeoutStartSec=120
+TimeoutStopSec=90
+
+[Install]
+WantedBy=multi-user.target

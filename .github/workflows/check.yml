@@ -27,5 +27,12 @@ jobs:
           docker run --rm --network container:blindspot-controller-1 -v "$PWD/tests:/app/tests:ro" -v "$PWD/examples:/app/examples:ro" blindspot-controller:0.1.0 python tests/e2e/check_baseline.py http://127.0.0.1:8000 examples/binary
       - name: Проверить контекст до и после базового опыта
         run: python3 tests/e2e/check_context.py http://127.0.0.1:8765 /tmp/control.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Проверить AI Studio с имитатором и повторить O3 без сети
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: -r requirements.lock
+          python tests/e2e/check_yandex.py --project blindspot --url http://127.0.0.1:8765
       - if: always()
         run: docker compose down

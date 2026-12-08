@@ -1,6 +1,7 @@
 """Настоящие ответы обеих ролей в контейнере без сети."""
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -11,13 +12,20 @@ from check_context import saved_baseline
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--url', default='http://127.0.0.1:18767')
 parser.add_argument('--project', default='blindspot-qa67')
+parser.add_argument('--user', help='Учётная запись исследования для HTTPS')
+parser.add_argument('--password-file', type=Path, help='Локальный файл пароля этой учётной записи')
 parser.add_argument('--output', type=Path, default=Path('tmp/language-evidence.json'))
+parser.add_argument('--allow-paid', action='store_true', help='Разрешить обращения к AI Studio за счёт указанного бюджета')
 args = parser.parse_args()
+if not args.allow_paid:
+    parser.error('Облачная приёмка требует явного --allow-paid.')
 folder = Path('examples/binary')
 policy = json.loads((folder / 'policy.json').read_text())
-config=json.loads(Path('models/local.json').read_text())
-policy.update(language={**config['language'], 'max_calls': 8, 'retries': 1})
-client = Client(args.url)
+config = json.loads(Path(os.environ.get('BLINDSPOT_MODEL_CONFIG', 'models/yandex.json')).read_text())
+language = config['language']
+policy.update(paid=True, money_limit=config['money_limit'],
+              language={**language, 'max_calls': min(8, language['max_calls'])})
+client = Client(args.url, username=args.user, password_file=args.password_file)
 status, study = client.upload(folder, {'policy': json.dumps(policy).encode()})
 assert status == 201, study
 status, study = client.command(study, 'validate')

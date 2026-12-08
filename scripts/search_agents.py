@@ -1,4 +1,4 @@
-"""Запросить гипотезу и проверку Критика у локальной модели."""
+"""Запросить гипотезу и проверку Критика через диспетчер Yandex AI Studio."""
 import argparse
 import json
 from search_worker import launch

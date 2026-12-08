@@ -1,17 +1,27 @@
 """Небольшой клиент для испытаний настоящего HTTP API."""
 
+import base64
 import json
+from urllib.parse import urlsplit
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
 
 class Client:
-    def __init__(self, address):
+    def __init__(self, address, *, username=None, password_file=None):
         self.address = address.rstrip("/")
+        self.authorization = None
+        if username is not None or password_file is not None:
+            if not username or password_file is None or urlsplit(address).scheme != 'https':
+                raise ValueError('Для входа укажите HTTPS, пользователя и файл пароля.')
+            password = password_file.read_text().strip()
+            self.authorization = 'Basic ' + base64.b64encode(f'{username}:{password}'.encode()).decode()
 
     def request(self, path, method="GET", data=None, headers=None):
         req = Request(self.address + path, data=data, method=method, headers=headers or {})
+        if self.authorization:
+            req.add_unredirected_header('Authorization', self.authorization)
         try:
             response = urlopen(req, timeout=320)
         except HTTPError as error:

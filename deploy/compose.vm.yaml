@@ -1,0 +1,41 @@
+services:
+  controller:
+    restart: unless-stopped
+    network_mode: none
+    ports: !reset []
+    command: ["python", "-m", "uvicorn", "blindspot.api:app", "--uds", "/run/blindspot-api/api.sock"]
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import socket
+          with socket.socket(socket.AF_UNIX) as conn:
+              conn.settimeout(2)
+              conn.connect("/run/blindspot-api/api.sock")
+              conn.sendall(b"GET /healthz HTTP/1.0\r\nHost: localhost\r\n\r\n")
+              assert b" 204 " in conn.recv(128)
+    environment:
+      BLINDSPOT_ACCESS_MODE: accounts
+      BLINDSPOT_ACCOUNTS: /run/blindspot/accounts
+    volumes:
+      - type: bind
+        source: /run/blindspot-api
+        target: /run/blindspot-api
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /etc/blindspot/accounts
+        target: /run/blindspot/accounts
+        read_only: true
+        bind:
+          create_host_path: false
+
+volumes:
+  studies:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: /srv/blindspot/studies

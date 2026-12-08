@@ -4,7 +4,9 @@ from collections import Counter
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+
+from .cloud_contract import MODEL_URI_PATTERN, MODEL_VERSION_PATTERN, UNKNOWN_VERSIONS
 
 
 Text = Annotated[str, StringConstraints(min_length=1, pattern=r"\S")]
@@ -83,7 +85,8 @@ class Seconds(Schema):
     export: Annotated[Positive, Field(le=600)]
 
 
-class LanguagePolicy(Schema):
+class LegacyLanguagePolicy(Schema):
+    """Сохранённые регламенты старых версий исследования."""
     model: Text
     model_key: Text
     sha256: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
@@ -97,6 +100,28 @@ class LanguagePolicy(Schema):
     context_tokens: Annotated[int, Field(ge=4096, le=32768)] = 8192
     temperature: Annotated[float, Field(ge=0, le=1)] = 0.0
     reasoning: Literal['off'] | None = None
+
+
+class LanguagePolicy(Schema):
+    transport: Literal['yandex_ai_studio'] = 'yandex_ai_studio'
+    model_uri: Annotated[str, StringConstraints(pattern=MODEL_URI_PATTERN)]
+    model_version: Annotated[str, StringConstraints(pattern=MODEL_VERSION_PATTERN)]
+    prompt_version: Literal['3'] = '3'
+    max_calls: Annotated[int, Field(ge=2, le=200)] = 40
+    retries: Annotated[int, Field(ge=0, le=2)] = 1
+    call_seconds: Annotated[int, Field(ge=1, le=300)] = 120
+    max_tokens: Annotated[int, Field(ge=64, le=2048)] = 768
+    context_tokens: Literal[32768] = 32768
+    temperature: Annotated[float, Field(ge=0, le=1)] = 0.0
+    input_rub_per_1k: Annotated[float, Field(gt=0, le=1_000_000)]
+    output_rub_per_1k: Annotated[float, Field(gt=0, le=1_000_000)]
+
+    @field_validator('model_version')
+    @classmethod
+    def explicit_version(cls, version):
+        if version.lower() in UNKNOWN_VERSIONS:
+            raise ValueError('Укажите конкретную версию из modelVersion ответа API.')
+        return version
 
 
 class Policy(Schema):
@@ -115,7 +140,7 @@ class Policy(Schema):
     disk_mb: Positive
     paid: bool = False
     money_limit: Annotated[float, Field(ge=0)] | None = None
-    language: LanguagePolicy | None = None
+    language: LanguagePolicy | LegacyLanguagePolicy | None = None
 
 
 class Method(Schema):
@@ -225,6 +250,11 @@ def check_policy(policy):
     require(0.05 <= policy.threshold < 1, "policy.threshold", "Порог ухудшения должен быть от 0,05 до 1 исключительно справа.")
     require(0 < policy.alpha <= 0.05, "policy.alpha", "Уровень значимости должен быть больше 0 и не выше 0,05.")
     require(policy.min_group >= 50, "policy.min_group", "Минимальный размер группы — 50 объектов.")
+    require(not isinstance(policy.language, LegacyLanguagePolicy), "policy.language",
+            "Для нового запуска укажите регламент модели Yandex AI Studio.")
+    if isinstance(policy.language, LanguagePolicy):
+        require(policy.paid and policy.money_limit is not None and 0 < policy.money_limit <= 1_000_000_000,
+                "policy.money_limit", "Для AI Studio нужны paid=true и положительный лимит в рублях до 1 млрд.")
     require(not policy.paid or policy.money_limit is not None, "policy.money_limit", "Для платных средств нужен денежный предел.")
 
 

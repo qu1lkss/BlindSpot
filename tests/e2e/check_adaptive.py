@@ -5,8 +5,11 @@ from pathlib import Path
 import subprocess
 import sys
 
+from study_client import Client
+
 
 parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--url', default='http://127.0.0.1:18767')
 parser.add_argument('--project', default='blindspot-qa67')
 parser.add_argument('--first', type=Path, default=Path('tmp/language-evidence.json'))
 parser.add_argument('--output', type=Path, default=Path('tmp/adaptive-evidence.json'))
@@ -27,7 +30,11 @@ args.output.write_text(json.dumps({'study': study, 'first': first, 'second': sec
 reference = 'experiment:' + first['experiment_id']
 assert second.get('proposal', {}).get('parent') == first['decision_id'], second.get('reason')
 assert second['proposal']['feature'] == first['proposal']['feature']
-assert second['proposal']['critic_message'] == first['critic_call_id']
+status, journal = Client(args.url).request(f'/studies/{study}/exports/o2')
+assert status == 200
+review = next(call for call in journal['model_calls'] if call['id'] == second['proposal']['critic_message'])
+assert review['role'] == 'result_critic' and review['response']['decision'] == 'refine'
+assert review['prompt']['task']['parent'] == first['decision_id']
 assert reference in second['proposal']['sources']
 assert any(f['id'] == reference and f['selection'] == 'refinement_parent'
            for f in second['context']['fragments'])

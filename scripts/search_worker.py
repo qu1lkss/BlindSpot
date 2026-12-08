@@ -3,8 +3,8 @@
 import argparse
 import json
 import subprocess
+import os
 import selectors
-import tempfile
 from time import time
 from uuid import UUID, uuid4
 
@@ -27,14 +27,21 @@ def launch(study_id, project, control_id_sha256=None, *, action="check", task=No
     volume = next(m["Name"] for m in container["Mounts"]
                   if m["Type"] == "volume" and m["Destination"] == "/var/lib/blindspot")
     job = json.loads(docker("exec", controller, "python", "-m", "blindspot.isolation", "spec", study_id))
+    if set(extra or {}) - {'method', 'feature', 'parent', 'query'}:
+        raise ValueError('Неизвестное поле поискового задания.')
     job.update(extra or {})
     job["task_id"] = str(UUID(task)) if task else str(uuid4())
     job["control_id_sha256"] = control_id_sha256
     name = "blindspot-search-" + job["task_id"]
     version = "versions/" + study_id
     mount = f"type=volume,src={volume},volume-nocopy,volume-subpath={version}/"
-    if action == 'agents' and job.get('overall_deadline'):
-        deadline = min(deadline or job['overall_deadline'], job['overall_deadline'])
+    if action == 'agents':
+        if (job['policy'].get('language') or {}).get('transport') != 'yandex_ai_studio':
+            raise ValueError('Для нового поиска нужен регламент Yandex AI Studio.')
+        if not job['search_deadline'] or not job['overall_deadline']:
+            raise ValueError('Для поиска нужен завершённый базовый опыт.')
+        deadline = min(deadline or job['overall_deadline'], job['overall_deadline'], job['search_deadline'])
+        job['search_deadline'] = deadline
     try:
         command = [
             "run", "--rm", "-i", "--pull", "never", "--name", name, "--network", "none",
@@ -49,9 +56,27 @@ def launch(study_id, project, control_id_sha256=None, *, action="check", task=No
         ]
         timeout = min(job['seconds'], max(0, deadline-time())) if deadline else job['seconds']
         if action == 'agents':
-            from model_api import LocalAPI
-            api = LocalAPI(job['policy']['language'], job['policy']['seed'])
-            result = relay(command, job, time()+timeout, api)
+            from cloud_dispatcher import CloudRound
+            from model_api import YandexAPI
+            ends = min(deadline, time() + timeout)
+
+            def controller_rpc(module, args, body):
+                # Завершение записи бюджета допускается после срока вычисления.
+                remaining = 5 if args[0] == 'settle' else ends - time()
+                if remaining <= 0:
+                    raise TimeoutError('Истёк срок поиска.')
+                data = docker('exec', '-i', controller, 'python', '-m', module, *args,
+                              input=json.dumps(body), timeout=remaining)
+                reply = json.loads(data)
+                if isinstance(reply, dict) and 'error' in reply:
+                    raise ValueError(reply['error'])
+                return reply
+
+            plan = controller_rpc('blindspot.cloud_context', [study_id], extra or {})
+            api = YandexAPI(job['policy']['language'], money_limit=job['policy']['money_limit'])
+            bridge = CloudRound(plan, api, lambda op, body: controller_rpc(
+                'blindspot.model_budget', [op, study_id], body), job['task_id'])
+            result = relay(command, job, ends, bridge)
             if result.get('decision_id'):
                 published=json.loads(docker('exec', controller, 'python', '-m', 'blindspot.search_results',
                                             study_id, result['decision_id']))
@@ -69,25 +94,26 @@ def launch(study_id, project, control_id_sha256=None, *, action="check", task=No
 
 def relay(command, job, deadline, api):
     """Контейнер видит только ответы на собственные запросы, без сети хоста."""
-    with tempfile.TemporaryFile(mode='w+') as errors, subprocess.Popen(
-        ['docker', *command], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors,
-        text=True, bufsize=1,
-    ) as process:
+    with subprocess.Popen(['docker', *command], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL) as process:
         try:
-            process.stdin.write(json.dumps(job)+'\n')
+            process.stdin.write((json.dumps(job) + '\n').encode())
             process.stdin.flush()
+            pending = bytearray()
             with selectors.DefaultSelector() as selector:
                 selector.register(process.stdout, selectors.EVENT_READ)
                 while True:
-                    remaining=deadline-time()
-                    if remaining<=0 or not selector.select(remaining):
-                        raise TimeoutError('Истёк срок поиска.')
-                    line=process.stdout.readline(1024*1024+1)
-                    if not line:
-                        errors.seek(0)
-                        raise ValueError('Поисковый процесс завершился без результата: '+errors.read()[-1500:])
-                    if len(line)>1024*1024:
-                        raise ValueError('Превышен размер сообщения поискового процесса.')
+                    while b'\n' not in pending:
+                        remaining = deadline - time()
+                        if remaining <= 0 or not selector.select(remaining):
+                            raise TimeoutError('Истёк срок поиска.')
+                        chunk = os.read(process.stdout.fileno(), 65536)
+                        if not chunk:
+                            raise ValueError('Поисковый процесс завершился без результата.')
+                        pending.extend(chunk)
+                        if len(pending) > 1024 * 1024:
+                            raise ValueError('Превышен размер сообщения поискового процесса.')
+                    line, _, pending = pending.partition(b'\n')
                     event=json.loads(line)
                     if event.get('type')!='model_request':
                         process.wait(timeout=max(.001,deadline-time()))
@@ -98,7 +124,7 @@ def relay(command, job, deadline, api):
                         response={'raw':api.generate(event,deadline)}
                     except (ValueError,OSError,TimeoutError,KeyError) as error:
                         response={'error':str(error)[:2000]}
-                    process.stdin.write(json.dumps(response,ensure_ascii=False)+'\n')
+                    process.stdin.write((json.dumps(response, ensure_ascii=False)+'\n').encode())
                     process.stdin.flush()
         finally:
             if process.poll() is None:
