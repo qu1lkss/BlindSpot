@@ -77,6 +77,9 @@ class SearchPublicationTest(unittest.TestCase):
             from blindspot.conclusion import conclusion_html
             html = conclusion_html(store.detail(study))
             self.assertIn('Заключение BlindSpot', html)
+            self.assertIn('x0 ≤', html)
+            self.assertIn('Вне сегмента', html)
+            self.assertIn('Нижняя граница', html)
             self.assertIn(frozen['sha256'], html)
             self.assertIn(result['experiment_id'], html)
             self.assertIn(confirmed['results'][0]['spec']['experiment_id'], html)

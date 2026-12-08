@@ -85,6 +85,10 @@ def publish(store, study, decision_id):
         metrics=metric_rows([truth[i] for i in left],[prediction[i] for i in left],passport['classes']) if left else [
             {'metric':m,'value':None,'reason':'Пустой сегмент.','actual':'','predicted':''} for m in ('accuracy','macro_f1')]
         result=record['result']
+        if 'reference_accuracy' in result:
+            reference_accuracy = sum(truth[i] == baseline[i] for i in right) / len(right) if right else None
+            if reference_accuracy != result['reference_accuracy']:
+                raise ValueError('Точность группы сравнения расходится с прогнозами.')
         if (result['rows'],result['selected'],result['reference'],result['effect'],result['measurements'])!=(len(source),len(left),len(right),effect,metrics):
             raise ValueError('Измерения не совпадают с сохранёнными предсказаниями.')
     with store.connection(write=True) as db:

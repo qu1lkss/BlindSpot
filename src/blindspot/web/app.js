@@ -450,7 +450,7 @@ function showConfirmation(study) {
   byId("confirmation").hidden = !open && !report && !study.search_job;
   byId("freeze").hidden = !open;
   byId("confirm").hidden = study.stage !== "план зафиксирован";
-  byId("conclusion").hidden = study.stage !== "итоги";
+  byId("conclusion").hidden = false;
   const exportsPath = "/studies/" + encodeURIComponent(study.id) + "/exports/";
   byId("conclusion").href = exportsPath + "o1";
   byId("journal").hidden = !report && !study.search?.length && !study.search_job;

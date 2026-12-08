@@ -57,6 +57,8 @@ def journal(store, study):
 
 def package(store, study):
     detail = store.detail(study)
+    if detail['stage'] != 'итоги':
+        raise StudyError(409, 'conclusion_pending', 'Пакет доступен после подтверждения.')
     html = conclusion_html(detail)
     root = store.versions / study
     with store.connection() as db:
