@@ -19,13 +19,14 @@ assert not evidence['isolation']['f2_visible']
 
 second, = json.loads(subprocess.check_output([
     sys.executable, 'scripts/adaptive_search.py', study, '--project', args.project,
-    '--feature', first['proposal']['feature'], '--parent', first['decision_id'],
+    '--parent', first['decision_id'],
 ], text=True))
 args.output.write_text(json.dumps({'study': study, 'first': first, 'second': second},
                                   ensure_ascii=False, indent=2))
 
 reference = 'experiment:' + first['experiment_id']
 assert second.get('proposal', {}).get('parent') == first['decision_id'], second.get('reason')
+assert second['proposal']['feature'] == first['proposal']['feature']
 assert second['proposal']['critic_message'] == first['critic_call_id']
 assert reference in second['proposal']['sources']
 assert any(f['id'] == reference and f['selection'] == 'refinement_parent'

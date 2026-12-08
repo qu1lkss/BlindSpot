@@ -15,7 +15,7 @@ if __name__ == "__main__":
     parser.add_argument("study")
     parser.add_argument("--project", default="blindspot")
     parser.add_argument("--method", required=True)
-    parser.add_argument("--feature", required=True)
+    parser.add_argument("--feature", help="Запросить контекст конкретного признака. По умолчанию выбор автоматический.")
     parser.add_argument("--query", required=True)
     args = parser.parse_args()
     print(json.dumps(search(args.study, args.project, args.method, args.feature, args.query),

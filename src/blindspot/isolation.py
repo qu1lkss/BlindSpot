@@ -87,7 +87,14 @@ if __name__ == "__main__":
         if sys.argv[1] == "sync":
             output = synchronize(*arguments, job["history"])
         else:
-            output = retrieve(*arguments, job["method"], job["feature"], job["query"], job["history"])
+            feature = job.get("feature")
+            if feature is None:
+                from .search_features import search_materials, starting_feature
+                passport, catalog = search_materials(arguments[0])
+                feature = starting_feature(arguments[0], passport, catalog, job["method"])
+                if feature is None:
+                    raise ValueError("На F1 нет подходящего признака для этой методики.")
+            output = retrieve(*arguments, job["method"], feature, job["query"], job["history"])
     elif sys.argv[1:] == ["baseline"]:
         from .baseline_compute import compute_baseline
         job = json.load(sys.stdin)
