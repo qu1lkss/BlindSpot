@@ -8,6 +8,7 @@ from .input_schema import LanguagePolicy
 from .isolation import check_search_input
 from .knowledge import retrieve
 from .language import Ledger, LocalModel
+from .search_features import search_materials, segment_options, starting_feature
 from .search_round import run_round
 from .experiment_compute import compute_experiment
 
@@ -27,6 +28,8 @@ def run_agents(job):
         check_search_input(job)
         if time.time() >= ledger.deadline:
             raise ValueError('Исчерпан срок поиска.')
+        passport, catalog = search_materials(folder)
+        feature = job.get('feature')
         parent = None
         if job.get('parent'):
             with ledger.connect() as db:
@@ -36,23 +39,23 @@ def run_agents(job):
             parent = json.loads(row[0])
             if parent['status'] != 'completed' or not parent.get('critic_call_id'):
                 raise ValueError('Для уточнения нужен сохранённый опыт с решением Критика.')
-        context = retrieve(folder, work, job['id'], job['method'], job['feature'], job['query'], job['history'],
+            original = parent['proposal']
+            if original['method'] != job['method'] or (feature is not None and original['feature'] != feature):
+                raise ValueError('Признак или методика отличаются от исходной гипотезы.')
+            feature = original['feature']
+        elif feature is None:
+            feature = starting_feature(folder, passport, catalog, job['method'])
+            if feature is None:
+                return {'status': 'stopped', 'reason': 'На F1 нет подходящего признака для этой методики.',
+                        'parent': None, 'critic_message': None, 'calls_used': ledger.used()}
+        context = retrieve(folder, work, job['id'], job['method'], feature, job['query'], job['history'],
                            previous_experiment=parent['experiment_id'] if parent else None)
-        import pyarrow.compute as pc
         import pyarrow.parquet as pq
-        column = pq.read_table(folder / 'f1.parquet', columns=[job['feature']])[job['feature']]
-        passport = json.loads((folder / 'passport.json').read_text())
-        descriptor = next(c for c in passport['columns'] if c['name'] == job['feature'])
-        candidates = descriptor.get('categories')
-        if descriptor['type'] == 'boolean':
-            candidates = [False, True]
-        if candidates is None:
-            candidates = pc.quantile(column, q=[.25, .5, .75]).to_pylist()
+        column = pq.read_table(folder / 'f1.parquet', columns=[feature])[feature]
+        descriptor = next(c for c in passport['columns'] if c['name'] == feature)
+        operators, candidates = segment_options(column, descriptor)
         model = LocalModel()
-        catalog = json.loads((folder / 'methods.json').read_text(encoding='utf-8-sig'))
-        candidates = list(dict.fromkeys(value for value in candidates if value is not None))
-        payload = {'candidates': candidates,
-                   'operators': ['le', 'ge', 'eq'] if descriptor['type'] in ('number', 'integer') and not descriptor.get('categories') else ['eq'],
+        payload = {'candidates': candidates, 'operators': operators,
                    'parent': job.get('parent'), 'critic_message': parent['critic_call_id'] if parent else None}
         if parent:
             rule = parent['parameters']['rule']

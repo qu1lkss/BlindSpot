@@ -29,9 +29,9 @@ def launch(*arguments):
     return json.loads(subprocess.check_output([sys.executable, *arguments], text=True))
 isolation = launch('scripts/search_worker.py', study['id'], '--project', args.project)
 assert isolation['network_interfaces'] == ['lo'] and not isolation['f2_visible'], isolation
-result = launch('scripts/search_agents.py', study['id'], '--project', args.project,
-                '--method', 'segment', '--feature', 'x0')
+result = launch('scripts/search_agents.py', study['id'], '--project', args.project, '--method', 'segment')
 assert result['status'] == 'completed', result
+assert result['proposal']['feature'] in json.loads((folder / 'passport.json').read_text())['features']
 assert result['experiment_id'] and result['result']['rows'] == 600, result
 assert result['proposal']['sources'] and result['critique']['decision'] in ('accept','refine','reject')
 args.output.parent.mkdir(parents=True, exist_ok=True)
