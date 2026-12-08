@@ -11,10 +11,13 @@ let uploadKey = null;
 const commandKeys = new Map();
 let busy = false;
 let baselineTimer;
+let searchTimer;
 
 function setBusy(value) {
   busy = value;
   byId("start").disabled = value;
+  byId("search").disabled = value;
+  byId("stop").disabled = value;
   byId("prepare").disabled = value;
   byId("freeze").disabled = value;
   byId("confirm").disabled = value;
@@ -52,6 +55,7 @@ function showErrors(errors) {
 }
 
 function clearSelection() {
+  clearTimeout(searchTimer);
   clearTimeout(baselineTimer);
   currentStudy = null;
   uploadKey = null;
@@ -90,6 +94,7 @@ function showStudy(study) {
   showBaseline(study);
   showSearch(study.search || []);
   showConfirmation(study);
+  showSearchControl(study);
 }
 
 const metricFormat = new Intl.NumberFormat("ru-RU", { minimumFractionDigits: 4, maximumFractionDigits: 6 });
@@ -403,16 +408,52 @@ function showSearch(records) {
 }
 
 
+function showSearchControl(study) {
+  clearTimeout(searchTimer);
+  const job = study.search_job;
+  const active = job && pendingBaseline.has(job.status);
+  const open = study.stage === "поиск";
+  const baseline = study.stage === "базовый расчёт";
+  byId("search-control").hidden = !open && !baseline && !job;
+  byId("search").hidden = !open || Boolean(active);
+  byId("search").textContent = study.search?.some(row => row.status === "completed")
+    ? "Уточнить гипотезу (платный раунд)" : "Запустить платный раунд";
+  byId("stop").hidden = !open && !baseline;
+  if (active) byId("freeze").hidden = true;
+  byId("search-job").textContent = job ? "Поисковая операция: " + job.status + ". " + (job.reason || "")
+    : open ? "Диспетчер обращается к моделям в пределах бюджета регламента." : "";
+  if (!active) return;
+  const refresh = async () => {
+    try {
+      const latest = await readStudy(study.id);
+      if (currentStudy !== study) return;
+      showStudy(latest);
+      if (!pendingBaseline.has(latest.search_job?.status)) await loadStudies();
+    } catch {
+      if (currentStudy === study) searchTimer = setTimeout(refresh, 3000);
+    }
+  };
+  searchTimer = setTimeout(refresh, 1000);
+}
+
+for (const action of ["search", "stop"]) {
+  byId(action).addEventListener("click", () => runCommand(async () => {
+    const id = currentStudy.id;
+    await studyCommand(action);
+    showStudy(await readStudy(id));
+  }));
+}
+
 function showConfirmation(study) {
   const report = study.confirmation;
   const open = study.stage === "поиск";
-  byId("confirmation").hidden = !open && !report;
+  byId("confirmation").hidden = !open && !report && !study.search_job;
   byId("freeze").hidden = !open;
   byId("confirm").hidden = study.stage !== "план зафиксирован";
   byId("conclusion").hidden = study.stage !== "итоги";
   const exportsPath = "/studies/" + encodeURIComponent(study.id) + "/exports/";
   byId("conclusion").href = exportsPath + "o1";
-  byId("journal").hidden = !report && study.search.length === 0;
+  byId("journal").hidden = !report && !study.search?.length && !study.search_job;
   byId("journal").href = exportsPath + "o2";
   byId("replay-package").hidden = study.stage !== "итоги";
   byId("replay-package").href = exportsPath + "o3";

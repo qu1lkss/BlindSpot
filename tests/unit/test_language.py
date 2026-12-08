@@ -23,7 +23,8 @@ class LanguageTest(unittest.TestCase):
         from blindspot.language import Ledger, ask
         from blindspot.input_schema import LanguagePolicy
         with tempfile.TemporaryDirectory() as tmp:
-            policy = LanguagePolicy(model='test', model_key='test', sha256='0'*64, runtime='test', max_calls=3, retries=1)
+            policy = LanguagePolicy(model_uri='gpt://fixture/yandexgpt-5.1', model_version='fixture-1',
+                                        input_rub_per_1k=1.0, output_rub_per_1k=1.0, max_calls=3, retries=1)
             ledger = Ledger(Path(tmp), 'study', policy, time.time()+60)
             context = {'query_id': 'q', 'fragments': [{'id': 'passport:x', 'version': '1'}]}
             answer = {'decision': 'accept', 'sources': ['passport:x'], 'reason': 'Проверить', 'feedback': 'Начать опыт'}
@@ -38,12 +39,13 @@ class LanguageTest(unittest.TestCase):
                 ask('critic', context, {}, policy, reopened, lambda *a: json.dumps(bad))
             self.assertEqual(reopened.used(), 3)
 
-    def test_timeout_missing_weights_and_schema_are_diagnostics(self):
+    def test_timeout_service_error_and_schema_are_diagnostics(self):
         from blindspot.language import Ledger, ask
         from blindspot.input_schema import LanguagePolicy
-        for failure in (TimeoutError('Истёк срок'), FileNotFoundError('Нет весов'), '{}'):
+        for failure in (TimeoutError('Истёк срок'), OSError('AI Studio недоступен'), '{}'):
             with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
-                policy = LanguagePolicy(model='test', model_key='test', sha256='0'*64, runtime='test', retries=0)
+                policy = LanguagePolicy(model_uri='gpt://fixture/yandexgpt-5.1', model_version='fixture-1',
+                                        input_rub_per_1k=1.0, output_rub_per_1k=1.0, retries=0)
                 ledger = Ledger(Path(tmp), 's', policy, time.time()+30)
                 def generate(*args):
                     if isinstance(failure, Exception):
@@ -58,7 +60,8 @@ class LanguageTest(unittest.TestCase):
         from blindspot.language import Ledger, ask
         from blindspot.input_schema import LanguagePolicy
         with tempfile.TemporaryDirectory() as tmp:
-            policy = LanguagePolicy(model='test', model_key='test', sha256='0'*64, runtime='test', )
+            policy = LanguagePolicy(model_uri='gpt://fixture/yandexgpt-5.1', model_version='fixture-1',
+                                        input_rub_per_1k=1.0, output_rub_per_1k=1.0)
             ledger = Ledger(Path(tmp), 's', policy, time.time()-1)
             with self.assertRaises(ValueError):
                 ask('researcher', {'fragments': []}, {}, policy, ledger,
@@ -69,7 +72,8 @@ class LanguageTest(unittest.TestCase):
         from blindspot.language import Ledger
         from blindspot.input_schema import LanguagePolicy
         with tempfile.TemporaryDirectory() as tmp:
-            policy = LanguagePolicy(model='test', model_key='test', sha256='0'*64, runtime='test', )
+            policy = LanguagePolicy(model_uri='gpt://fixture/yandexgpt-5.1', model_version='fixture-1',
+                                        input_rub_per_1k=1.0, output_rub_per_1k=1.0)
             ledger = Ledger(Path(tmp), 's', policy, time.time()+30)
             ledger.reserve({'role':'researcher'})
             reopened = Ledger(Path(tmp), 's', policy, time.time()+300)
@@ -83,7 +87,8 @@ class LanguageTest(unittest.TestCase):
         from blindspot.language import Ledger, ask
         from blindspot.input_schema import LanguagePolicy
         with tempfile.TemporaryDirectory() as directory:
-            policy = LanguagePolicy(model='test', model_key='test', sha256='0'*64, runtime='test', retries=0)
+            policy = LanguagePolicy(model_uri='gpt://fixture/yandexgpt-5.1', model_version='fixture-1',
+                                        input_rub_per_1k=1.0, output_rub_per_1k=1.0, retries=0)
             ledger = Ledger(directory, 'study', policy, time.time() + 30)
             context = {'method': 'segment', 'feature': 'x', 'fragments': [
                 {'id': 'method:segment', 'text': '{"kind":"segment"}'},

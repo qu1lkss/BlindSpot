@@ -1,135 +1,244 @@
-"""Доступ только к локальному серверу LM Studio с доверенного хоста."""
-import hashlib
+"""Синхронный REST-адаптер доверенного диспетчера на Linux-ВМ."""
+from contextlib import contextmanager
 import json
+import math
+import os
 from pathlib import Path
-import plistlib
+import re
+import signal
+import ssl
+import sys
 import time
-from urllib.error import HTTPError
-from urllib.request import Request, build_opener, ProxyHandler, HTTPRedirectHandler
+from http.client import HTTPException
+from urllib.error import HTTPError, URLError
+from urllib.request import (
+    HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Request, build_opener,
+)
 
-BASE = 'http://127.0.0.1:1234'
-# Системные proxy не должны отправлять локальный контекст наружу.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
+from blindspot.cloud_contract import (
+    CONTEXT_TOKENS, MODEL_URI_PATTERN, MODEL_VERSION_PATTERN, UNKNOWN_VERSIONS,
+)
+
+TOKEN_URL = 'http://169.254.169.254/computeMetadata/v1/instance/service-accounts/default/token'
+COMPLETION_URL = 'https://ai.api.cloud.yandex.net/foundationModels/v1/completion'
+MAX_RESPONSE = 1024 * 1024
+
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        raise ValueError('Локальный API не должен перенаправлять запросы.')
+        return None
 
 
-OPENER = build_opener(ProxyHandler({}), NoRedirect())
+# Обе службы вызываются напрямую. Перенаправление не должно переносить токен или контекст.
+OPENER = build_opener(ProxyHandler({}), NoRedirect(), HTTPSHandler(context=ssl.create_default_context()))
 
 
-def request(path, body=None, timeout=10):
-    data = json.dumps(body, ensure_ascii=False).encode() if body is not None else None
+def remaining(deadline):
+    seconds = deadline - time.time()
+    if not math.isfinite(seconds) or seconds <= 0:
+        raise TimeoutError('Истёк срок обращения к AI Studio.')
+    return seconds
+
+
+@contextmanager
+def request_deadline(deadline):
+    # Тайм-аут сокета ограничивает одну операцию. Будильник главного потока
+    # диспетчера также охватывает DNS, получение IAM-токена и весь ответ.
+    def expired(signum, frame):
+        raise TimeoutError('Истёк срок обращения к AI Studio.')
+
+    seconds = remaining(deadline)
+    old_handler = signal.signal(signal.SIGALRM, expired)
     try:
-        with OPENER.open(Request(BASE+path, data, {'Content-Type':'application/json'}), timeout=timeout) as response:
-            raw = response.read(1024*1024+1)
-        if len(raw) > 1024*1024:
-            raise ValueError('Ответ модели превышает предел 1 МБ.')
-        return json.loads(raw)
+        signal.setitimer(signal.ITIMER_REAL, seconds)
+        yield
+        remaining(deadline)
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, old_handler)
+
+
+def _request_json(url, *, headers, data=None, deadline):
+    service = 'Метаданные ВМ' if url == TOKEN_URL else 'AI Studio'
+    request = Request(url, headers=headers, data=data)
+    try:
+        with OPENER.open(request, timeout=remaining(deadline)) as response:
+            if response.status != 200:
+                raise ValueError(f'{service}: HTTP {response.status}.')
+            raw = response.read(MAX_RESPONSE + 1)
     except HTTPError as error:
-        raise ValueError(f'Локальный API: HTTP {error.code}: '+error.read(1500).decode(errors='replace')) from error
-
-
-def fingerprint(directory):
-    root=Path(directory)
-    files=sorted(p for p in root.rglob('*') if p.is_file() and p.suffix in ('.json','.safetensors','.gguf','.txt','.model'))
-    if not any(p.suffix in ('.safetensors','.gguf') for p in files):
-        raise FileNotFoundError('В каталоге нет весов модели.')
-    manifest=[]
-    for path in files:
-        with path.open('rb') as stream:
-            checksum=hashlib.file_digest(stream,'sha256').hexdigest()
-        manifest.append((str(path.relative_to(root)),checksum))
-    return hashlib.sha256(json.dumps(manifest,separators=(',',':')).encode()).hexdigest()
-
-
-def runtime_version():
-    with Path('/Applications/LM Studio.app/Contents/Info.plist').open('rb') as stream:
-        return 'LM Studio '+plistlib.load(stream)['CFBundleShortVersionString']
-
-
-def completion_content(body):
+        error.close()  # Тело, заголовки и reason могут содержать чувствительные данные.
+        raise ValueError(f'{service}: HTTP {error.code}.') from None
+    except TimeoutError:
+        raise TimeoutError(f'{service}: истёк срок обращения.') from None
+    except (OSError, URLError, HTTPException):
+        raise ValueError(f'{service}: соединение недоступно.') from None
+    remaining(deadline)
+    if len(raw) > MAX_RESPONSE:
+        raise ValueError(f'{service}: ответ превышает предел 1 МБ.')
     try:
-        item=body['choices'][0]
-        if item['finish_reason'] != 'stop':
-            raise ValueError('Ответ модели обрезан или не завершён.')
-        text=item['message']['content']
-        if not isinstance(text,str) or not text.strip():
-            raise ValueError('Модель не вернула итоговый текст.')
-        return text
-    except (KeyError,IndexError,TypeError) as error:
-        raise ValueError('Неверный формат ответа локальной модели.') from error
+        body = json.loads(raw)
+    except (ValueError, RecursionError):
+        raise ValueError(f'{service}: некорректный JSON.') from None
+    if not isinstance(body, dict):
+        raise ValueError(f'{service}: ожидался JSON-объект.')
+    return body
 
 
-def verify_weights(model, directory, studio_home=None):
-    """Связываем каталог с локальным реестром, а не с введённым названием."""
-    home=Path(studio_home) if studio_home else Path.home()/'.lmstudio'
-    root=home/'models'
-    key=model['key']
-    manifest=home/'hub/models'/key/'manifest.json'
-    if manifest.is_file():
-        data=json.loads(manifest.read_text())
-        names={name.lower() for dep in data['dependencies'] if dep.get('purpose')=='baseModel'
-               for name in dep['modelKeys']}
-    else:
-        names={key.lower()}
-    candidates=[]
-    for folder in root.glob('*/*'):
-        if not folder.is_dir() or not ({folder.name.lower(),folder.relative_to(root).as_posix().lower()} & names):
-            continue
-        if model['format']=='mlx':
-            config=folder/'config.json'
-            if not config.exists() or not list(folder.glob('*.safetensors')):
-                continue
-            bits=json.loads(config.read_text()).get('quantization',{}).get('bits')
-            if bits!=model['quantization']['bits_per_weight']:
-                continue
-        else:
-            # Несколько вариантов в одном каталоге нельзя однозначно связать с SHA.
-            files=list(folder.glob('*.gguf'))
-            if len(files)!=1 or model['quantization']['name'].lower() not in files[0].name.lower():
-                continue
-        candidates.append(folder.resolve())
-    if len(candidates)!=1 or Path(directory).resolve()!=candidates[0]:
-        raise ValueError('Каталог весов не совпадает с выбранной моделью в реестре LM Studio.')
+def check_language(settings):
+    """Проверка регламента без зависимостей Python-окружения контейнера."""
+    if settings.get('transport') != 'yandex_ai_studio' or settings.get('prompt_version') != '3':
+        raise ValueError('Для запуска нужен облачный регламент и версия шаблона 3.')
+    uri, version = settings.get('model_uri'), settings.get('model_version')
+    if not isinstance(uri, str) or not re.fullmatch(MODEL_URI_PATTERN, uri):
+        raise ValueError('Укажите URI поддерживаемой модели YandexGPT Pro.')
+    if (not isinstance(version, str) or not re.fullmatch(MODEL_VERSION_PATTERN, version)
+            or version.lower() in UNKNOWN_VERSIONS):
+        raise ValueError('Требуется конкретная версия из modelVersion ответа AI Studio.')
+    limits = {'max_calls': (2, 200), 'retries': (0, 2), 'call_seconds': (1, 300),
+              'max_tokens': (64, 2048), 'context_tokens': (CONTEXT_TOKENS, CONTEXT_TOKENS)}
+    for key, (low, high) in limits.items():
+        value = settings.get(key)
+        if type(value) is not int or not low <= value <= high:
+            raise ValueError(f'Недопустимый предел {key}.')
+    temperature = settings.get('temperature')
+    if type(temperature) not in (int, float) or not 0 <= temperature <= 1:
+        raise ValueError('Недопустимая температура генерации.')
+    for key in ('input_rub_per_1k', 'output_rub_per_1k'):
+        value = settings.get(key)
+        if type(value) not in (int, float) or not 0 < value <= 1_000_000:
+            raise ValueError('Требуется положительный тариф за 1000 токенов.')
 
 
-class LocalAPI:
-    def __init__(self, policy, seed, config_path='models/local.json'):
-        self.policy, self.seed = policy, seed
-        self.config_path=Path(config_path)
-        self.checked=False
+def count_tokens(value):
+    # protobuf JSON представляет int64 строкой. Часть REST-клиентов возвращает int.
+    if type(value) is int and 0 <= value <= 2**63 - 1:
+        return value
+    if isinstance(value, str) and re.fullmatch(r'0|[1-9][0-9]{0,17}', value):
+        return int(value)
+    raise ValueError('AI Studio: некорректный счётчик токенов.')
+
+
+class ProviderResponseError(ValueError):
+    """Непригодный ответ после подтверждённого платного вызова."""
+    def __init__(self, message, usage):
+        super().__init__(message)
+        self.usage = usage
+
+
+def completion_result(body, policy):
+    # В примерах REST используется result, справочник метода также
+    # описывает непосредственно объект CompletionResponse.
+    result = body.get('result', body)
+    version = result.get('modelVersion') if isinstance(result, dict) else None
+    if version != policy['model_version']:
+        # В журнал разрешены только короткие числовые номера/даты выпуска.
+        detail = (f' Получена версия {version}.'
+                  if isinstance(version, str) and re.fullmatch(r'[0-9]{1,4}([.-][0-9]{1,4}){1,3}', version) else '')
+        raise ValueError('AI Studio: версия ответа не совпадает с регламентом.' + detail)
+    if result.get('modelUri', policy['model_uri']) != policy['model_uri']:
+        raise ValueError('AI Studio: URI модели не совпадает с регламентом.')
+    try:
+        usage = result['usage']
+        input_tokens = count_tokens(usage['inputTextTokens'])
+        output_tokens = count_tokens(usage['completionTokens'])
+        total = count_tokens(usage['totalTokens'])
+    except (TypeError, KeyError):
+        raise ValueError('AI Studio: отсутствуют сведения о расходе токенов.') from None
+    if (not 0 < input_tokens <= policy['context_tokens'] or not 0 <= output_tokens <= policy['max_tokens']
+            or total != input_tokens + output_tokens or total > policy['context_tokens']):
+        raise ValueError('AI Studio: расход токенов не согласуется с пределами запроса.')
+    verified = {'model_uri': policy['model_uri'], 'model_version': version,
+                'input_tokens': input_tokens, 'output_tokens': output_tokens}
+    try:
+        alternatives = result['alternatives']
+        if not isinstance(alternatives, list) or len(alternatives) != 1:
+            raise ProviderResponseError('AI Studio: ожидалась одна альтернатива.', verified)
+        item = alternatives[0]
+        if item['status'] != 'ALTERNATIVE_STATUS_FINAL':
+            raise ProviderResponseError('AI Studio: ответ не завершён или отклонён.', verified)
+        message = item['message']
+        if set(message) != {'role', 'text'} or message['role'] != 'assistant':
+            raise ProviderResponseError('AI Studio: ожидалось текстовое сообщение ассистента.', verified)
+        content = message['text']
+        if not isinstance(content, str) or not content.strip() or output_tokens == 0:
+            raise ProviderResponseError('AI Studio: отсутствует итоговый текст или расход на его генерацию.', verified)
+    except (TypeError, KeyError):
+        raise ProviderResponseError('AI Studio: некорректная структура ответа.', verified) from None
+    return {'content': content, **verified}
+
+
+class ProviderPreflightError(ValueError):
+    """Диспетчер ещё не передавал платный запрос AI Studio."""
+    before_send = True
+
+
+class YandexAPI:
+    def __init__(self, policy, seed=None, *, money_limit, config_path=None):
+        self.money_limit = money_limit
+        self.policy = dict(policy)
+        self.config_path = Path(config_path or os.environ.get('BLINDSPOT_MODEL_CONFIG', 'models/yandex.json'))
+
+    def _check_operator_config(self):
+        check_language(self.policy)
+        try:
+            config = json.loads(self.config_path.read_bytes())
+            trusted = config['language']
+            check_language(trusted)
+        except (ValueError, KeyError, TypeError, AttributeError, OSError):
+            raise ValueError('Регламент оператора AI Studio на ВМ недоступен или некорректен.') from None
+        operator_limit = config.get('money_limit')
+        if (config.get('paid') is not True or type(operator_limit) not in (int, float)
+                or type(self.money_limit) not in (int, float)
+                or not 0 < self.money_limit <= operator_limit <= 1_000_000_000):
+            raise ValueError('Денежный предел отсутствует или превышает предел оператора AI Studio.')
+        for key in ('model_uri', 'model_version', 'input_rub_per_1k', 'output_rub_per_1k'):
+            if trusted[key] != self.policy[key]:
+                raise ValueError(f'Параметр {key} не совпадает с регламентом оператора AI Studio.')
+        for key in ('max_tokens', 'max_calls', 'retries', 'call_seconds'):
+            if self.policy[key] > trusted[key]:
+                raise ValueError(f'Параметр {key} превышает предел оператора AI Studio.')
+
+    def preflight(self, event):
+        try:
+            self._check_operator_config()
+        except ValueError as error:
+            raise ProviderPreflightError(str(error)) from None
+        if event.get('role') not in ('researcher', 'critic', 'result_critic'):
+            raise ProviderPreflightError('Неизвестная роль облачной модели.')
+        if event.get('model_uri', self.policy['model_uri']) != self.policy['model_uri']:
+            raise ProviderPreflightError('URI запроса не совпадает с регламентом.')
 
     def generate(self, event, overall_deadline):
-        deadline=min(event['deadline'],overall_deadline)
-        if not self.checked:
-            config=json.loads(self.config_path.read_text())
-            if config['language'] != {k:self.policy[k] for k in config['language']}:
-                raise ValueError('Локальная модель не совпадает с регламентом исследования.')
-            if runtime_version()!=self.policy['runtime'] or fingerprint(config['weights_dir'])!=self.policy['sha256']:
-                raise ValueError('Изменились веса или версия LM Studio.')
-            self.checked=True
-        remaining=deadline-time.time()
-        if remaining<=0:
-            raise TimeoutError('Истёк срок обращения к модели.')
-        models=request('/api/v1/models',timeout=min(10,remaining))['models']
-        loaded=next((m for m in models if m['key']==self.policy['model_key'] and
-                     any(i['id']==self.policy['model'] and i['config']['context_length']==self.policy['context_tokens']
-                         for i in m.get('loaded_instances',[]))),None)
-        if loaded is None:
-            raise ValueError('Нужная модель не загружена с контекстом из регламента.')
-        verify_weights(loaded, json.loads(self.config_path.read_text())['weights_dir'])
-        prompt=event['prompt']
-        body={'model':self.policy['model'],'messages':[{'role':'system','content':prompt['system']},
-              {'role':'user','content':json.dumps({'context':prompt['context'],'task':prompt['task'],'response_schema':event['schema']},ensure_ascii=False)}],
-              'temperature':self.policy['temperature'],'seed':self.seed,'max_tokens':self.policy['max_tokens'],
-              'response_format':{'type':'json_schema','json_schema':{'name':'blindspot','strict':True,'schema':event['schema']}}}
-        if self.policy.get('reasoning') == 'off':
-            native = {'model':self.policy['model'], 'system_prompt':prompt['system'],
-                      'input':body['messages'][1]['content'], 'reasoning':'off', 'store':False,
-                      'temperature':self.policy['temperature'], 'max_output_tokens':self.policy['max_tokens']}
-            result=request('/api/v1/chat',native,timeout=max(.001,deadline-time.time()))
-            messages=[item['content'] for item in result.get('output',[]) if item.get('type')=='message']
-            if len(messages)!=1 or not isinstance(messages[0],str):
-                raise ValueError('Модель не вернула один итоговый ответ.')
-            return messages[0]
-        return completion_content(request('/v1/chat/completions',body,timeout=max(.001,deadline-time.time())))
+        self.preflight(event)
+        deadline = min(event['deadline'], overall_deadline, time.time() + self.policy['call_seconds'])
+        submitted = False
+        try:
+            with request_deadline(deadline):
+                prompt = event['prompt']
+                task = json.dumps({'context': prompt['context'], 'task': prompt['task']},
+                                  ensure_ascii=False, allow_nan=False, separators=(',', ':'))
+                body = {'modelUri': self.policy['model_uri'],
+                        'completionOptions': {'stream': False, 'temperature': self.policy['temperature'],
+                                              'maxTokens': str(self.policy['max_tokens'])},
+                        'messages': [{'role': 'system', 'text': prompt['system']},
+                                     {'role': 'user', 'text': task}],
+                        'jsonSchema': {'schema': event['schema']}}
+                data = json.dumps(body, ensure_ascii=False, allow_nan=False).encode()
+                metadata = _request_json(TOKEN_URL, headers={'Metadata-Flavor': 'Google'}, deadline=deadline)
+                token = metadata.get('access_token')
+                if (not isinstance(token, str) or not re.fullmatch(r'[A-Za-z0-9._~+/=-]{1,16384}', token)
+                        or str(metadata.get('token_type')).lower() != 'bearer'
+                        or type(metadata.get('expires_in')) is not int or metadata['expires_in'] <= 0):
+                    raise ValueError('Метаданные ВМ: отсутствует действующий IAM-токен сервисного аккаунта.')
+                remaining(deadline)
+                submitted = True
+                response = _request_json(COMPLETION_URL, data=data, deadline=deadline,
+                                         headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token,
+                                                  'x-data-logging-enabled': 'false'})
+                return completion_result(response, self.policy)
+        except (ValueError, OSError) as error:
+            if submitted:
+                raise
+            raise ProviderPreflightError(str(error)) from None

@@ -47,6 +47,10 @@ class StudyStore:
                     stage TEXT NOT NULL,
                     revision INTEGER NOT NULL DEFAULT 0 CHECK (revision >= 0)
                 );
+                CREATE TABLE IF NOT EXISTS study_owner (
+                    research_id TEXT PRIMARY KEY REFERENCES research(id), username TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS studies_by_owner ON study_owner(username);
                 CREATE TABLE IF NOT EXISTS command (
                     scope TEXT NOT NULL, key TEXT NOT NULL,
                     request TEXT NOT NULL, response TEXT NOT NULL,
@@ -64,13 +68,19 @@ class StudyStore:
             install(db)
             from .search_results import install as install_search
             install_search(db)
+            from .model_budget import install as install_model_budget
+            install_model_budget(db)
+            from .search_queue import install as install_queue
+            install_queue(db)
             from .confirmation import install as install_confirmation
             install_confirmation(db)
 
-    def list_studies(self):
+    def list_studies(self, owner=None):
         with self.connection() as db:
             return [dict(r) for r in db.execute(
-                "SELECT id, created_at, stage, revision FROM research ORDER BY created_at DESC, id"
+                """SELECT r.id, r.created_at, r.stage, r.revision FROM research r
+                   LEFT JOIN study_owner o ON o.research_id = r.id
+                   WHERE o.username IS ? ORDER BY r.created_at DESC, r.id""", (owner,)
             )]
 
     @staticmethod
@@ -91,6 +101,10 @@ class StudyStore:
             study["baseline"] = snapshot(db,study_id)
             from .search_results import snapshot as search_snapshot
             study["search"] = search_snapshot(db,study_id)
+            from .search_queue import latest
+            study["search_job"] = latest(db, study_id)
+            from .model_budget import totals
+            study["model_budget"] = totals(db, study_id)
             from .candidates import ranked
             policy_file = self.versions / study_id / 'inputs/policy.json'
             if study['preparation'] is not None:
@@ -122,11 +136,15 @@ class StudyStore:
         if study["stage"] not in allowed:
             raise StudyError(409, "invalid_stage", "Команда недоступна на текущем этапе.")
 
-    def create(self, inputs, hashes, key):
+    def create(self, inputs, hashes, key, owner=None):
+        scope = f"create/{owner}" if owner else "create"
         request = json.dumps(hashes, sort_keys=True)
         with self.connection(write=True) as db:
-            cached = self.previous(db, "create", key, request)
+            cached = self.previous(db, scope, key, request)
             if cached is not None:
+                if owner is None and db.execute("SELECT 1 FROM study_owner WHERE research_id=?",
+                                                (cached["id"],)).fetchone():
+                    raise StudyError(409, "key_conflict", "Команда недоступна этому пользователю.")
                 return cached
             study_id = str(uuid4())
             root = self.versions / study_id
@@ -134,10 +152,12 @@ class StudyStore:
             inputs.rename(root / "inputs")
             db.execute("INSERT INTO research VALUES (?,?,?,0)",
                        (study_id, datetime.now(timezone.utc).isoformat(), "черновик"))
+            if owner is not None:
+                db.execute("INSERT INTO study_owner VALUES (?,?)", (study_id, owner))
             from .versions import register_inputs
             register_inputs(db, study_id, hashes)
             result = self.row(db, study_id)
-            self.remember(db, "create", key, request, result)
+            self.remember(db, scope, key, request, result)
             return result
 
     def validate(self, study_id, revision, key, inspect):

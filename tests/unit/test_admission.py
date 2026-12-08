@@ -120,3 +120,16 @@ class AdmissionTest(unittest.TestCase):
         self.proposal['parameters']['amplitude']=.05
         self.assertEqual(self.execute()['status'],'rejected')
         self.assertEqual(self.calls,[])
+
+    def test_revised_proposal_can_run_without_a_previous_experiment(self):
+        from blindspot.admission import execute
+        from blindspot.search_agents import continuation
+        first = execute(self.path, self.proposal, {**self.critique, 'decision': 'refine'}, self.context,
+                        self.passport, self.catalog, deadline=time.time()+10, max_experiments=2,
+                        baseline_used=1, seed=42, experimenter=lambda _: self.fail(), critic_call_id='review')
+        feedback = continuation(first, self.context, None, None, None)
+        self.assertEqual(feedback['previous_proposal'], self.proposal)
+        self.proposal.update(parent=feedback['parent'], critic_message=feedback['critic_message'])
+        self.proposal['parameters']['amplitude'] = .05
+        self.assertEqual(self.execute(budget=2)['status'], 'completed')
+        self.assertEqual(len(self.calls), 1)

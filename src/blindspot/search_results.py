@@ -92,6 +92,10 @@ def publish(store, study, decision_id):
         if previous:
             return json.loads(previous[0])
         store.check_state(store.row(db,study),store.row(db,study)['revision'],{'поиск'})
+        model = job['policy'].get('language') or {}
+        if model.get('transport') == 'yandex_ai_studio':
+            from .model_budget import bind_decision
+            bind_decision(db, study, record)
         if record['experiment_id']:
             task=str(UUID(record['experiment_id'])); spec=record['parameters']
             db.execute('INSERT INTO experiment VALUES (?,?,?,?,?,?,?,?,?,?)',

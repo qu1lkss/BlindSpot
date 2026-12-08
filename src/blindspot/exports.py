@@ -12,6 +12,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from .conclusion import conclusion_html
 from .knowledge import _json
+from .model_budget import events as billed_calls
 from .storage import StudyError, digest
 from .versions import verified
 
@@ -29,9 +30,26 @@ def read_records(path, table):
 def journal(store, study):
     detail = store.detail(study)
     work = store.versions / study / 'search-work'
+    worker_calls = read_records(work / 'search.sqlite3', 'call')
+    with store.connection() as db:
+        paid_calls = billed_calls(db, study)
+    # Preserve archived local-study evidence. Cloud prompts, answers and charges belong
+    # to the controller. An interrupted relay can leave a paid call with no worker record.
+    by_id = {call['id']: call for call in paid_calls}
+    calls = []
+    for event in worker_calls:
+        trusted = by_id.pop(event['id'], None)
+        if trusted is None:
+            calls.append(event)
+        else:
+            calls.append({**trusted, 'attempt': event.get('attempt'),
+                          'worker_status': event.get('status')})
+    calls.extend(by_id.values())
     return {'study': study, 'revision': detail['revision'],
             'retrievals': read_records(work / 'knowledge.sqlite3', 'retrieval_log'),
-            'model_calls': read_records(work / 'search.sqlite3', 'call'),
+            'model_calls': calls, 'model_budget': {
+                'calls_used': len(paid_calls),
+                'accounted_microrub': sum(call['accounted_microrub'] for call in paid_calls)},
             'admission': read_records(work / 'search.sqlite3', 'admission'),
             'published': detail['search'], 'baseline': detail['baseline'],
             'confirmation': detail['confirmation']}

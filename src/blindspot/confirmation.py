@@ -73,6 +73,8 @@ def freeze(store, study, revision, key):
         if cached is not None:
             return cached
         store.check_state(store.row(db, study), revision, {'поиск'})
+        from .search_queue import require_idle
+        require_idle(db, study)
         verified(root, input_records(db, study))
         policy = load_policy(root)
         selected = ranked(snapshot(db, study), policy['max_candidates'])

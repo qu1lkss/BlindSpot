@@ -52,7 +52,7 @@ def generate(classes, folder):
         output="label",dependence="independent",provenance={k:source for k in ("model","data","passport","policy","methods")}))
     write("policy",dict(metrics=["accuracy","macro_f1","recall","confusion_matrix"],threshold=.05,alpha=.05,min_group=50,search_fraction=.6,
         seed=42,max_experiments=100,search_experiments=80,confirmation_experiments=20,max_candidates=20,memory_mb=512,disk_mb=128,
-        seconds=dict(validation=300,preparation=120,baseline=300,search=2580,confirmation=600,summary=120,total=3600,report=300,export=600)))
+        paid=False,language=None,seconds=dict(validation=300,preparation=120,baseline=300,search=2580,confirmation=600,summary=120,total=3600,report=300,export=600)))
     write("methods",dict(methods=[dict(id="segment",version="1",kind="segment",parameters={},ranges={},prerequisites="Числовой признак",
          impact_limits="Только отбор строк",evaluation="Сравнение с дополнением")]))
 

@@ -1,0 +1,24 @@
+[Unit]
+Description=BlindSpot trusted Docker and AI Studio dispatcher
+Requires=blindspot.service
+After=network-online.target blindspot.service
+Wants=network-online.target
+PartOf=blindspot.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/blindspot
+Environment=COMPOSE_FILE=/opt/blindspot/compose.yaml:/opt/blindspot/deploy/compose.vm.yaml
+Environment=BLINDSPOT_MODEL_CONFIG=/etc/blindspot/yandex.json
+Environment=PYTHONPATH=/opt/blindspot/src
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/blindspot/.venv/bin/python scripts/dispatch_jobs.py --project blindspot-vm --recover
+Restart=always
+RestartSec=3
+UMask=0077
+PrivateTmp=true
+ProtectHome=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

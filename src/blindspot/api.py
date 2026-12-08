@@ -1,6 +1,7 @@
 import asyncio
 from contextlib import asynccontextmanager, suppress
 import hashlib
+import json
 import os
 from pathlib import Path
 import sqlite3
@@ -11,6 +12,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from .access import authenticate, check_owner
 from .inspection import inspect_inputs
 from .storage import StudyError, StudyStore
 
@@ -27,14 +29,26 @@ def command_headers(idempotency_key: str = Header(), if_match: str = Header()):
 
 def create_app(directory: Path) -> FastAPI:
     store = StudyStore(directory)
+    local = os.environ.get("BLINDSPOT_ACCESS_MODE") == "local"
+    accounts = Path(os.environ.get("BLINDSPOT_ACCOUNTS", "/run/blindspot/accounts"))
+
+    def authorize_study(request: Request):
+        study = request.path_params.get("study_id")
+        if study is not None:
+            check_owner(store, study, request.state.username)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         from .baseline import expire, fail
         from .confirmation import interrupt
+        from . import search_queue
+        if not local and not accounts.is_dir():
+            raise RuntimeError("Отсутствует каталог учётных записей BlindSpot.")
         store.initialize()
         with store.connection(write=True) as db:
             interrupt(db)
+            db.execute("""UPDATE search_job SET status='ошибка',reason='Контроллер перезапущен.'
+                          WHERE status='выполняется'""")
             for row in db.execute("SELECT research_id,id FROM experiment WHERE status='выполняется'").fetchall():
                 fail(db, *row, "Контроллер перезапущен во время базового расчёта.")
         async def watch_deadlines():
@@ -42,6 +56,7 @@ def create_app(directory: Path) -> FastAPI:
                 await asyncio.sleep(1)
                 with store.connection() as db:
                     expire(db)
+                    search_queue.expire(db)
         watch = asyncio.create_task(watch_deadlines())
         try:
             yield
@@ -50,7 +65,25 @@ def create_app(directory: Path) -> FastAPI:
             with suppress(asyncio.CancelledError):
                 await watch
 
-    api = FastAPI(title="BlindSpot", lifespan=lifespan, docs_url=None, redoc_url=None)
+    api = FastAPI(title="BlindSpot", lifespan=lifespan, docs_url=None, redoc_url=None,
+                  openapi_url=None, dependencies=[Depends(authorize_study)])
+
+    @api.middleware("http")
+    async def authenticate_request(request: Request, call_next):
+        if request.url.path == "/healthz":
+            return Response(status_code=204)
+        username = None
+        if not local:
+            username = authenticate(request.headers.get("authorization", ""), accounts)
+            if username is None:
+                return JSONResponse(status_code=401, content={"message": "Требуется вход в BlindSpot."},
+                                    headers={"WWW-Authenticate": 'Basic realm="BlindSpot"',
+                                             "Cache-Control": "no-store"})
+        request.state.username = username
+        response = await call_next(request)
+        response.headers["Cache-Control"] = "private, no-store"
+        return response
+
     api.mount("/static", StaticFiles(directory=WEB), name="static")
 
     @api.exception_handler(StudyError)
@@ -77,15 +110,15 @@ def create_app(directory: Path) -> FastAPI:
         return FileResponse(WEB / "index.html")
 
     @api.get("/studies")
-    def studies():
-        return {"items": store.list_studies()}
+    def studies(request: Request):
+        return {"items": store.list_studies(request.state.username)}
 
     @api.get("/studies/{study_id}")
     def detail(study_id: str):
         return store.detail(study_id)
 
     @api.post("/studies", status_code=201)
-    def create(model: UploadFile, data: UploadFile, passport: UploadFile, policy: UploadFile,
+    def create(request: Request, model: UploadFile, data: UploadFile, passport: UploadFile, policy: UploadFile,
                methods: UploadFile, headers=Depends(command_headers)):
         key, revision = headers
         if revision != 0:
@@ -106,7 +139,7 @@ def create_app(directory: Path) -> FastAPI:
                         target.write(chunk)
                         checksum.update(chunk)
                 hashes[name] = checksum.hexdigest()
-            return store.create(inputs, hashes, key)
+            return store.create(inputs, hashes, key, owner=request.state.username)
 
     @api.post("/studies/{study_id}/validate")
     def validate(study_id: str, headers=Depends(command_headers)):
@@ -124,6 +157,18 @@ def create_app(directory: Path) -> FastAPI:
         from .baseline import start
         key, revision = headers
         return start(store, study_id, revision, key)
+
+    @api.post("/studies/{study_id}/search", status_code=202)
+    def queue_search(study_id: str, headers=Depends(command_headers)):
+        from .search_queue import enqueue
+        key, revision = headers
+        return enqueue(store, study_id, revision, key)
+
+    @api.post("/studies/{study_id}/stop", status_code=202)
+    def stop_study(study_id: str, headers=Depends(command_headers)):
+        from .search_queue import stop
+        key, revision = headers
+        return stop(store, study_id, revision, key)
 
     @api.post("/studies/{study_id}/freeze")
     def freeze_plan(study_id: str, headers=Depends(command_headers)):
