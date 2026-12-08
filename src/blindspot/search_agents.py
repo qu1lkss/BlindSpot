@@ -23,7 +23,7 @@ def review_task(parent):
     conditions = {'rule': spec['rule']} if spec['kind'] == 'segment' else {
         'kind': spec['kind'], 'parameters': spec['parameters']}
     return {'parent': parent['decision_id'], 'required_source': 'experiment:' + parent['experiment_id'],
-            **conditions, 'selected_accuracy': accuracy, 'reference_accuracy': reference_accuracy}
+            **conditions, 'selected_accuracy': accuracy, 'reference_accuracy': result.get('reference_accuracy', reference_accuracy)}
 
 
 def continuation(parent, context, policy, ledger, model):
