@@ -37,7 +37,7 @@ OPENER = build_opener(ProxyHandler({}), NoRedirect(), HTTPSHandler(context=ssl.c
 def remaining(deadline):
     seconds = deadline - time.time()
     if not math.isfinite(seconds) or seconds <= 0:
-        raise TimeoutError('Истёк срок обращения к AI Studio.')
+        raise TimeoutError('Истёк срок обращения к сервису модели.')
     return seconds
 
 
@@ -46,7 +46,7 @@ def request_deadline(deadline):
     # Тайм-аут сокета ограничивает одну операцию. Будильник главного потока
     # диспетчера также охватывает DNS, получение IAM-токена и весь ответ.
     def expired(signum, frame):
-        raise TimeoutError('Истёк срок обращения к AI Studio.')
+        raise TimeoutError('Истёк срок обращения к сервису модели.')
 
     seconds = remaining(deadline)
     old_handler = signal.signal(signal.SIGALRM, expired)
@@ -60,7 +60,7 @@ def request_deadline(deadline):
 
 
 def _request_json(url, *, headers, data=None, deadline):
-    service = 'Метаданные ВМ' if url == TOKEN_URL else 'AI Studio'
+    service = 'Метаданные ВМ' if url == TOKEN_URL else 'Сервис модели'
     request = Request(url, headers=headers, data=data)
     try:
         with OPENER.open(request, timeout=remaining(deadline)) as response:
@@ -92,10 +92,10 @@ def check_language(settings):
         raise ValueError('Для запуска нужен облачный регламент и версия шаблона 3.')
     uri, version = settings.get('model_uri'), settings.get('model_version')
     if not isinstance(uri, str) or not re.fullmatch(MODEL_URI_PATTERN, uri):
-        raise ValueError('Укажите URI поддерживаемой модели YandexGPT Pro.')
+        raise ValueError('Укажите URI поддерживаемой языковой модели.')
     if (not isinstance(version, str) or not re.fullmatch(MODEL_VERSION_PATTERN, version)
             or version.lower() in UNKNOWN_VERSIONS):
-        raise ValueError('Требуется конкретная версия из modelVersion ответа AI Studio.')
+        raise ValueError('Требуется конкретная версия из поля modelVersion ответа сервиса.')
     limits = {'max_calls': (2, 200), 'retries': (0, 2), 'call_seconds': (1, 300),
               'max_tokens': (64, 2048), 'context_tokens': (CONTEXT_TOKENS, CONTEXT_TOKENS)}
     for key, (low, high) in limits.items():
@@ -117,7 +117,7 @@ def count_tokens(value):
         return value
     if isinstance(value, str) and re.fullmatch(r'0|[1-9][0-9]{0,17}', value):
         return int(value)
-    raise ValueError('AI Studio: некорректный счётчик токенов.')
+    raise ValueError('Сервис модели: некорректный счётчик токенов.')
 
 
 class ProviderResponseError(ValueError):
@@ -136,36 +136,36 @@ def completion_result(body, policy):
         # В журнал разрешены только короткие числовые номера/даты выпуска.
         detail = (f' Получена версия {version}.'
                   if isinstance(version, str) and re.fullmatch(r'[0-9]{1,4}([.-][0-9]{1,4}){1,3}', version) else '')
-        raise ValueError('AI Studio: версия ответа не совпадает с регламентом.' + detail)
+        raise ValueError('Сервис модели: версия ответа не совпадает с регламентом.' + detail)
     if result.get('modelUri', policy['model_uri']) != policy['model_uri']:
-        raise ValueError('AI Studio: URI модели не совпадает с регламентом.')
+        raise ValueError('Сервис модели: URI модели не совпадает с регламентом.')
     try:
         usage = result['usage']
         input_tokens = count_tokens(usage['inputTextTokens'])
         output_tokens = count_tokens(usage['completionTokens'])
         total = count_tokens(usage['totalTokens'])
     except (TypeError, KeyError):
-        raise ValueError('AI Studio: отсутствуют сведения о расходе токенов.') from None
+        raise ValueError('Сервис модели: отсутствуют сведения о расходе токенов.') from None
     if (not 0 < input_tokens <= policy['context_tokens'] or not 0 <= output_tokens <= policy['max_tokens']
             or total != input_tokens + output_tokens or total > policy['context_tokens']):
-        raise ValueError('AI Studio: расход токенов не согласуется с пределами запроса.')
+        raise ValueError('Сервис модели: расход токенов не согласуется с пределами запроса.')
     verified = {'model_uri': policy['model_uri'], 'model_version': version,
                 'input_tokens': input_tokens, 'output_tokens': output_tokens}
     try:
         alternatives = result['alternatives']
         if not isinstance(alternatives, list) or len(alternatives) != 1:
-            raise ProviderResponseError('AI Studio: ожидалась одна альтернатива.', verified)
+            raise ProviderResponseError('Сервис модели: ожидалась одна альтернатива.', verified)
         item = alternatives[0]
         if item['status'] != 'ALTERNATIVE_STATUS_FINAL':
-            raise ProviderResponseError('AI Studio: ответ не завершён или отклонён.', verified)
+            raise ProviderResponseError('Сервис модели: ответ не завершён или отклонён.', verified)
         message = item['message']
         if set(message) != {'role', 'text'} or message['role'] != 'assistant':
-            raise ProviderResponseError('AI Studio: ожидалось текстовое сообщение ассистента.', verified)
+            raise ProviderResponseError('Сервис модели: ожидалось текстовое сообщение ассистента.', verified)
         content = message['text']
         if not isinstance(content, str) or not content.strip() or output_tokens == 0:
-            raise ProviderResponseError('AI Studio: отсутствует итоговый текст или расход на его генерацию.', verified)
+            raise ProviderResponseError('Сервис модели: отсутствует итоговый текст или расход на его генерацию.', verified)
     except (TypeError, KeyError):
-        raise ProviderResponseError('AI Studio: некорректная структура ответа.', verified) from None
+        raise ProviderResponseError('Сервис модели: некорректная структура ответа.', verified) from None
     return {'content': content, **verified}
 
 
@@ -187,18 +187,18 @@ class YandexAPI:
             trusted = config['language']
             check_language(trusted)
         except (ValueError, KeyError, TypeError, AttributeError, OSError):
-            raise ValueError('Регламент оператора AI Studio на ВМ недоступен или некорректен.') from None
+            raise ValueError('Регламент оператора на ВМ недоступен или некорректен.') from None
         operator_limit = config.get('money_limit')
         if (config.get('paid') is not True or type(operator_limit) not in (int, float)
                 or type(self.money_limit) not in (int, float)
                 or not 0 < self.money_limit <= operator_limit <= 1_000_000_000):
-            raise ValueError('Денежный предел отсутствует или превышает предел оператора AI Studio.')
+            raise ValueError('Денежный предел отсутствует или превышает предел оператора.')
         for key in ('model_uri', 'model_version', 'input_rub_per_1k', 'output_rub_per_1k'):
             if trusted[key] != self.policy[key]:
-                raise ValueError(f'Параметр {key} не совпадает с регламентом оператора AI Studio.')
+                raise ValueError(f'Параметр {key} не совпадает с регламентом оператора.')
         for key in ('max_tokens', 'max_calls', 'retries', 'call_seconds'):
             if self.policy[key] > trusted[key]:
-                raise ValueError(f'Параметр {key} превышает предел оператора AI Studio.')
+                raise ValueError(f'Параметр {key} превышает предел оператора.')
 
     def preflight(self, event):
         try:

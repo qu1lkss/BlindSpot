@@ -52,7 +52,7 @@ def _policy(store, db, study):
         raise ValueError('Неверный регламент платной модели.') from None
     if (not policy.paid or not policy.money_limit or not policy.language
             or policy.language.transport != 'yandex_ai_studio'):
-        raise ValueError('Платные обращения к AI Studio не разрешены регламентом.')
+        raise ValueError('Платные обращения к языковой модели не разрешены регламентом.')
     return policy
 
 
@@ -148,7 +148,7 @@ def reserve(store, study, body):
         calls, cost = _snapshot(db, study)
         limit = math.floor(Fraction(str(policy.money_limit)) * 1_000_000)
         if calls >= model.max_calls or cost + charge > limit or cost + charge > 2**63 - 1:
-            raise ValueError('Исчерпан лимит обращений или денежный бюджет AI Studio.')
+            raise ValueError('Исчерпан лимит обращений или денежный бюджет на вызовы модели.')
         experiment = None
         if body['role'] == 'result_critic':
             parent = db.execute('SELECT record FROM search_receipt WHERE research_id=? AND id=?',
@@ -206,7 +206,7 @@ def settle(store, study, body):
             cost = 0
             record['billing'] = 'not_sent'
         if body.get('outcome') != 'ok':
-            reason = body.get('reason') or 'Неуспешный вызов AI Studio.'
+            reason = body.get('reason') or 'Не удалось вызвать языковую модель.'
         elif expired or now >= record['deadline']:
             reason = 'Ответ получен после срока или после остановки поиска.'
         elif not isinstance(body.get('response'), dict):

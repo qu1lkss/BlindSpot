@@ -37,7 +37,7 @@ def launch(study_id, project, control_id_sha256=None, *, action="check", task=No
     mount = f"type=volume,src={volume},volume-nocopy,volume-subpath={version}/"
     if action == 'agents':
         if (job['policy'].get('language') or {}).get('transport') != 'yandex_ai_studio':
-            raise ValueError('Для нового поиска нужен регламент Yandex AI Studio.')
+            raise ValueError('Для нового поиска нужен регламент языковой модели.')
         if not job['search_deadline'] or not job['overall_deadline']:
             raise ValueError('Для поиска нужен завершённый базовый опыт.')
         deadline = min(deadline or job['overall_deadline'], job['overall_deadline'], job['search_deadline'])

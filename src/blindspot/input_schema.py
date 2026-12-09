@@ -251,10 +251,10 @@ def check_policy(policy):
     require(0 < policy.alpha <= 0.05, "policy.alpha", "Уровень значимости должен быть больше 0 и не выше 0,05.")
     require(policy.min_group >= 50, "policy.min_group", "Минимальный размер группы — 50 объектов.")
     require(not isinstance(policy.language, LegacyLanguagePolicy), "policy.language",
-            "Для нового запуска укажите регламент модели Yandex AI Studio.")
+            "Для нового запуска укажите регламент языковой модели.")
     if isinstance(policy.language, LanguagePolicy):
         require(policy.paid and policy.money_limit is not None and 0 < policy.money_limit <= 1_000_000_000,
-                "policy.money_limit", "Для AI Studio нужны paid=true и положительный лимит в рублях до 1 млрд.")
+                "policy.money_limit", "Для вызова языковой модели нужны paid=true и положительный лимит в рублях до 1 млрд.")
     require(not policy.paid or policy.money_limit is not None, "policy.money_limit", "Для платных средств нужен денежный предел.")
 
 
