@@ -27,11 +27,22 @@ def percentage(value, unit='%'):
 
 def conclusion_html(study):
     report = study['confirmation']
-    out = ['<!doctype html><html lang="ru"><meta charset="utf-8">',
+    out = ['<!doctype html><html lang="ru"><head><meta charset="utf-8">',
+           '<meta name="viewport" content="width=device-width,initial-scale=1">',
            '<title>Заключение BlindSpot</title>',
-           '<style>body{font:16px system-ui;max-width:65rem;margin:2rem auto;padding:1rem}'
-           'article{border-top:1px solid #888}@media print{article{break-inside:avoid}}</style>',
-           '<h1>Заключение BlindSpot</h1>', '<p>Исследование ' + escape(study['id']) + '</p>']
+           '''<style>
+           * { box-sizing: border-box; }
+           body { margin: 0; background: #faf9f5; color: #181918; font: 16px/1.6 system-ui, sans-serif; }
+           main { width: min(92%, 64rem); margin: clamp(1rem, 4vw, 3rem) auto; overflow-wrap: anywhere; }
+           header { border: 1px solid; border-radius: 5px; padding: clamp(1.3rem, 4vw, 3rem); background: #ff5554; }
+           header p { margin-bottom: 0; font: .86rem/1.6 monospace; }
+           h1, h2 { letter-spacing: -.055em; line-height: 1.1; }
+           h1 { margin: 0; font-size: clamp(2.1rem, 6vw, 4.3rem); }
+           h2 { margin-top: 1.6rem; }
+           article { margin-block: 1rem; padding: .4rem 1.5rem 1rem; background: #fff; border: 1px solid; border-top: 5px solid #3feee6; }
+           @media print { body, header, article { background: white; color: black; } main { width: 100%; } article { break-inside: avoid; } }
+           </style></head><body><main>''',
+           '<header><h1>Заключение BlindSpot</h1><p>Исследование ' + escape(study['id']) + '</p></header>']
     if study['stage'] != 'итоги' or not report or report['results'] is None:
         out.append('<h2>Промежуточное состояние</h2><p>Этап — ' + escape(study['stage']) + '.</p>')
         baseline = study.get('baseline')
@@ -44,7 +55,7 @@ def conclusion_html(study):
             title = describe_spec(spec) if spec else record['proposal']['reason']
             out.append('<p>' + escape(title) + ' — ' + escape(record.get('reason') or record['status']) + '</p>')
         out.append('<p>Итог независимой проверки ещё не сформирован.</p>')
-        return '\n'.join([*out, '</html>'])
+        return '\n'.join([*out, '</main></body></html>'])
     plan = report['plan']
     candidates = {c['id']: c['spec'] for c in plan['candidates']}
     results = report['results']
@@ -71,4 +82,4 @@ def conclusion_html(study):
                        f"Порог — {percentage(plan['threshold'], 'п. п.')}.</p>")
         evidence = (item.get('spec') or {}).get('experiment_id', '—')
         out.append('<p>Опыт F1: ' + escape(item['candidate_id']) + '. Измерение F2: ' + escape(evidence) + '</p></article>')
-    return '\n'.join([*out, '</html>'])
+    return '\n'.join([*out, '</main></body></html>'])

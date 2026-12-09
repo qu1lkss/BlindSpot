@@ -15,6 +15,7 @@ let searchTimer;
 
 function setBusy(value) {
   busy = value;
+  byId("back").disabled = value;
   byId("start").disabled = value;
   byId("search").disabled = value;
   byId("stop").disabled = value;
@@ -205,6 +206,7 @@ async function openStudy(id) {
   setBusy(true);
   clearSelection();
   form.hidden = true;
+  byId("cover").hidden = true;
   byId("workspace").hidden = false;
   byId("workspace-title").textContent = "Сохранённое исследование";
   byId("workspace-title").focus();
@@ -241,14 +243,26 @@ function listEntry(study) {
 
 async function loadStudies() {
   const statusLine = byId("status");
+  const state = byId("library-state");
+  const count = byId("count");
+  state.hidden = false;
+  state.dataset.state = "loading";
+  byId("empty-hint").hidden = true;
   statusLine.textContent = "Загрузка исследований…";
   try {
     const response = await fetch("/studies", { cache: "no-store" });
     const { items } = await readResponse(response);
     studies.replaceChildren(...items.map(listEntry));
+    count.textContent = String(items.length).padStart(2, "0");
+    count.hidden = false;
+    state.dataset.state = items.length ? "ready" : "empty";
+    state.hidden = items.length > 0;
+    byId("empty-hint").hidden = items.length > 0;
     statusLine.textContent = items.length ? "" : "Сохранённых исследований пока нет.";
   } catch {
     studies.replaceChildren();
+    count.hidden = true;
+    state.dataset.state = "error";
     statusLine.textContent = "Не удалось загрузить исследования. Попробуйте обновить список.";
   }
 }
@@ -337,11 +351,22 @@ async function runCommand(action) {
 byId("new").addEventListener("click", () => {
   clearSelection();
   form.reset();
+  byId("cover").hidden = true;
   form.hidden = false;
   byId("workspace").hidden = false;
   byId("workspace-title").textContent = "Новое исследование";
   byId("workspace-title").focus();
 });
+byId("back").addEventListener("click", () => {
+  if (busy) return;
+  clearSelection();
+  byId("workspace").hidden = true;
+  byId("cover").hidden = false;
+  byId("library-title").focus();
+});
+const guide = byId("guide");
+byId("guide-open").addEventListener("click", () => guide.showModal());
+byId("guide-close").addEventListener("click", () => guide.close());
 form.addEventListener("change", () => {
   const hadStudy = Boolean(currentStudy);
   clearSelection();
