@@ -9,3 +9,6 @@
 !src/blindspot/web/*.html
 !src/blindspot/web/*.js
 !src/blindspot/web/*.css
+!src/blindspot/web/*.webp
+!src/blindspot/web/*.woff2
+!src/blindspot/web/Inter-OFL.txt
