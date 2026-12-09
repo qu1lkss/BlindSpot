@@ -32,15 +32,15 @@ def conclusion_html(study):
            '<title>Заключение BlindSpot</title>',
            '''<style>
            * { box-sizing: border-box; }
-           body { margin: 0; background: #faf9f5; color: #181918; font: 16px/1.6 system-ui, sans-serif; }
+           body { margin: 0; background: linear-gradient(135deg,#dce6ec,#f6f9fb); color: #192c39; font: 16px/1.6 system-ui, sans-serif; }
            main { width: min(92%, 64rem); margin: clamp(1rem, 4vw, 3rem) auto; overflow-wrap: anywhere; }
-           header { border: 1px solid; border-radius: 5px; padding: clamp(1.3rem, 4vw, 3rem); background: #ff5554; }
-           header p { margin-bottom: 0; font: .86rem/1.6 monospace; }
-           h1, h2 { letter-spacing: -.055em; line-height: 1.1; }
+           header { border: 1px solid #738a98; border-radius: 20px; padding: clamp(1.3rem, 4vw, 3rem); color: #f6fbff; background: linear-gradient(115deg,#263945,#456273); }
+           header p { margin-bottom: 0; color: #dce9f0; font: .86rem/1.6 monospace; }
+           h1, h2 { font-weight: 580; letter-spacing: -.045em; line-height: 1.12; }
            h1 { margin: 0; font-size: clamp(2.1rem, 6vw, 4.3rem); }
            h2 { margin-top: 1.6rem; }
-           article { margin-block: 1rem; padding: .4rem 1.5rem 1rem; background: #fff; border: 1px solid; border-top: 5px solid #3feee6; }
-           @media print { body, header, article { background: white; color: black; } main { width: 100%; } article { break-inside: avoid; } }
+           article { margin-block: 1rem; padding: .4rem 1.5rem 1rem; background: rgb(255 255 255 / 76%); border: 1px solid #bacbd5; border-radius: 14px; }
+           @media print { body, header, header p, article { background: white; color: black; } main { width: 100%; } article { break-inside: avoid; } }
            </style></head><body><main>''',
            '<header><h1>Заключение BlindSpot</h1><p>Исследование ' + escape(study['id']) + '</p></header>']
     if study['stage'] != 'итоги' or not report or report['results'] is None:
