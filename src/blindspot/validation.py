@@ -59,9 +59,12 @@ def _schema_errors(source, exc):
         "string_too_short": "Укажите непустой текст.",
     }
     for error in exc.errors(include_input=False, include_url=False):
+        template = messages.get(error["type"], "Значение имеет неверный тип или формат.")
+        if source == "policy" and error["type"] == "literal_error" and error["loc"][-1:] == ("transport",):
+            template = "Укажите способ подключения из регламента оператора."
         yield {
             "field": ".".join([source, *map(str, error["loc"])]),
-            "message": messages.get(error["type"], "Значение имеет неверный тип или формат.").format(**error.get("ctx", {})),
+            "message": template.format(**error.get("ctx", {})),
         }
 
 

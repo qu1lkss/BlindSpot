@@ -79,7 +79,7 @@ class CloudRound:
             answer = self.api.generate({'role': role, 'prompt': prompt, 'schema': schema, 'deadline': deadline}, deadline)
             settle.update({k: answer[k] for k in ('model_uri', 'model_version', 'input_tokens', 'output_tokens')})
             if time() >= deadline:
-                raise TimeoutError('Получен просроченный ответ AI Studio.')
+                raise TimeoutError('Получен просроченный ответ языковой модели.')
             try:
                 parsed = parse_reply(role, answer['content'], context, task, schema)
             except (ValueError, KeyError, TypeError) as error:

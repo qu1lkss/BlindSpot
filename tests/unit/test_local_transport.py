@@ -122,7 +122,7 @@ class TransportTest(unittest.TestCase):
         error = HTTPError(model_api.COMPLETION_URL, 403, 'fixture-secret', {}, io.BytesIO(b'fixture-secret'))
         with patch.object(model_api.OPENER, 'open', side_effect=error), self.assertRaises(ValueError) as caught:
             model_api._request_json(model_api.COMPLETION_URL, headers={}, deadline=time.time()+1)
-        self.assertEqual(str(caught.exception), 'AI Studio: HTTP 403.')
+        self.assertEqual(str(caught.exception), 'Сервис модели: HTTP 403.')
 
     def test_generated_regulation_and_legacy_reading(self):
         from blindspot.input_schema import Policy, LegacyLanguagePolicy, check_policy
