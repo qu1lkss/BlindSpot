@@ -416,8 +416,6 @@ function showSearchControl(study) {
   const baseline = study.stage === "базовый расчёт";
   byId("search-control").hidden = !open && !baseline && !job;
   byId("search").hidden = !open || Boolean(active);
-  byId("search").textContent = study.search?.some(row => row.status === "completed")
-    ? "Уточнить гипотезу (платный раунд)" : "Запустить платный раунд";
   byId("stop").hidden = !open && !baseline;
   if (active) byId("freeze").hidden = true;
   byId("search-job").textContent = job ? "Поисковая операция: " + job.status + ". " + (job.reason || "")
