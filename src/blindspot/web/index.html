@@ -12,15 +12,13 @@
   <header class="masthead frame">
     <div class="masthead-inner">
       <a class="brand" href="/" aria-label="BlindSpot — главная"><span class="brand-eye" aria-hidden="true"></span>BlindSpot</a>
-      <nav aria-label="Навигация"><a href="#library" class="nav-current">Исследования</a><button type="button" id="guide-open">Методика <span aria-hidden="true">↗</span></button></nav>
+      <nav aria-label="Навигация"><button type="button" id="guide-open">Методика <span aria-hidden="true">↗</span></button></nav>
     </div>
   </header>
   <main class="frame" id="main">
     <section class="cover" id="cover" aria-labelledby="cover-title">
       <div class="cover-copy">
-        <p class="eyebrow"><span class="crosshair" aria-hidden="true"></span>Анализ классификаторов</p>
         <h1 id="cover-title">Слепые зоны <span>моделей</span></h1>
-        <p class="intro">Проверьте, на каких группах данных ваш классификатор теряет точность.</p>
         <button type="button" id="new" class="primary">Новое исследование <span aria-hidden="true">↗</span></button>
       </div>
       <div class="cover-art" aria-hidden="true">
@@ -30,83 +28,110 @@
     <section class="panel" id="workspace" hidden>
       <div class="workspace-heading">
         <button type="button" id="back" class="back"><span aria-hidden="true">←</span> К списку</button>
-        <h2 id="workspace-title" tabindex="-1"></h2>
+        <div class="title-row">
+          <h2 id="workspace-title" tabindex="-1" aria-live="polite"></h2>
+          <div class="actions">
+            <label class="f2-limit" id="repeat-limit" hidden>F2 при повторе
+              <select id="repeat-f2" aria-label="Лимит проверок F2 при повторе"></select>
+            </label>
+            <button type="button" id="repeat" hidden>Повторить исследование</button>
+          </div>
+        </div>
       </div>
       <form id="upload" novalidate hidden>
         <fieldset>
-          <legend>Входные материалы</legend>
           <div class="files">
-            <div><label for="model">Модель с предобработкой</label>
-              <span id="model-hint">ONNX со встроенными весами</span>
+            <div class="file"><label for="model">Модель</label>
+              <span id="model-hint">ONNX</span>
               <input type="file" id="model" name="model" accept=".onnx" required aria-describedby="model-hint model-error">
               <p id="model-error" class="field-error"></p></div>
-            <div><label for="data">Размеченные данные</label>
-              <span id="data-hint">CSV в UTF-8 или Parquet</span>
+            <div class="file"><label for="data">Данные</label>
+              <span id="data-hint">CSV или Parquet</span>
               <input type="file" id="data" name="data" accept=".csv,.parquet" required aria-describedby="data-hint data-error">
               <p id="data-error" class="field-error"></p></div>
-            <div><label for="passport">Паспорт модели и данных</label>
-              <span id="passport-hint">JSON со схемой, классами и происхождением</span>
+            <div class="file"><label for="passport">Паспорт</label>
+              <span id="passport-hint">JSON</span>
               <input type="file" id="passport" name="passport" accept=".json" required aria-describedby="passport-hint passport-error">
               <p id="passport-error" class="field-error"></p></div>
-            <div><label for="policy">Регламент исследования</label>
-              <span id="policy-hint">JSON с настройками и ограничениями</span>
+            <div class="file"><label for="policy">Регламент</label>
+              <span id="policy-hint">JSON</span>
               <input type="file" id="policy" name="policy" accept=".json" required aria-describedby="policy-hint policy-error">
               <p id="policy-error" class="field-error"></p></div>
-            <div><label for="methods">Каталог методик</label>
-              <span id="methods-hint">JSON с разрешёнными проверками</span>
+            <div class="file"><label for="methods">Методики</label>
+              <span id="methods-hint">JSON</span>
               <input type="file" id="methods" name="methods" accept=".json" required aria-describedby="methods-hint methods-error">
               <p id="methods-error" class="field-error"></p></div>
             <div>
-              <label for="agent-profile">Модель ИИ-агентов</label>
-              <span id="profile-hint" aria-live="polite">Загружаем настройки AI Studio…</span>
+              <label for="agent-profile">Модель агентов</label>
+              <span id="profile-hint" aria-live="polite"></span>
               <select id="agent-profile" name="agent_profile" aria-describedby="profile-hint" disabled>
-                <option value="">Из регламента исследования</option>
+                <option value="">Из регламента</option>
               </select>
             </div>
           </div>
-          <button class="primary" type="submit">Загрузить и проверить</button>
+          <div class="actions">
+            <button class="primary" type="submit">Загрузить и проверить</button>
+            <details id="expand-option" hidden>
+              <summary>Параметры поиска</summary>
+              <label><input id="expand-search" type="checkbox" name="expand_search" value="true" checked disabled>
+                <span id="expand-label"></span></label>
+              <label class="f2-limit">Проверок на F2
+                <select id="upload-f2" name="confirmation_limit" disabled></select>
+              </label>
+            </details>
+          </div>
         </fieldset>
       </form>
       <p role="status" id="activity"></p>
-      <section id="detail" hidden aria-labelledby="detail-title">
-        <h3 id="detail-title">Проверка входных материалов</h3>
-        <p id="identity" class="metadata"></p>
-        <p id="outcome"></p>
+      <ul id="issues" role="alert"></ul>
+      <div id="detail" hidden>
         <p id="split"></p>
-        <button type="button" id="prepare" hidden>Подготовить выборки</button>
-        <ul id="issues"></ul>
-        <button type="button" id="validate" hidden>Проверить материалы</button>
-        <button type="button" id="start" class="primary" hidden>Запустить базовый расчёт</button>
-        <section id="baseline" hidden aria-labelledby="baseline-title">
-          <h3 id="baseline-title">Базовое качество на поисковой выборке</h3>
-          <p id="baseline-state" role="status"></p>
-          <p id="baseline-budget" class="metadata"></p>
+        <p id="baseline-state" role="status"></p>
+        <p id="search-model"></p>
+        <p id="search-job" role="status"></p>
+        <div id="assessment-mode" role="group" aria-label="Оценка сохранённой F2" hidden>
+          <button type="button" id="assess-new" aria-pressed="true">Новая оценка</button>
+          <button type="button" id="assess-old" aria-pressed="false">Исходная оценка</button>
+        </div>
+        <p id="confirmation-state" aria-live="polite"></p>
+        <div class="actions">
+          <button type="button" id="validate" hidden>Проверить материалы</button>
+          <button type="button" id="prepare" class="primary" hidden>Подготовить выборки</button>
+          <button type="button" id="edit" hidden>Изменить файлы</button>
+          <button type="button" id="start" class="primary" hidden>Запустить базовый расчёт</button>
+          <button type="button" id="search" class="primary" hidden>Запустить поиск</button>
+          <button type="button" id="freeze" class="primary" hidden>Зафиксировать план</button>
+          <button type="button" id="confirm" class="primary" hidden>Проверить на F2</button>
+          <button type="button" id="stop" hidden>Остановить исследование</button>
+        </div>
+        <div id="confirmation-table" class="results"></div>
+        <details id="search-results" hidden>
+          <summary id="search-title">Поиск на F1</summary>
+          <div id="search-table" class="results"></div>
+        </details>
+        <details id="baseline" hidden>
+          <summary id="baseline-title">Базовые метрики</summary>
           <div id="metrics"></div>
-          <a id="predictions" hidden download>Скачать прогнозы по строкам (Parquet)</a>
-        </section>
-        <a id="conclusion" hidden>Открыть заключение</a>
-        <section id="search-control" hidden aria-labelledby="search-control-title">
-          <h3 id="search-control-title">Поиск гипотез на F1</h3>
-          <p id="search-model" class="metadata"></p>
-          <p id="search-job" role="status"></p>
-          <button type="button" id="search">Запустить поиск</button>
-          <button type="button" id="stop">Остановить исследование</button>
-        </section>
-        <section id="confirmation" hidden aria-labelledby="confirmation-title">
-          <h3 id="confirmation-title">Независимая проверка на F2</h3>
-          <p id="confirmation-state"></p>
-          <button id="freeze" type="button">Зафиксировать план</button>
-          <button id="confirm" type="button">Проверить на F2</button>
-          <a id="journal" hidden>Скачать журнал O2</a>
-          <a id="replay-package" hidden>Скачать комплект O3</a>
-          <div id="confirmation-table"></div>
-        </section>
-        <section id="search-results" hidden aria-labelledby="search-title">
-          <h3 id="search-title">Поисковые опыты и решения допуска</h3>
-          <p>В таблице приведены результаты поиска на F1.</p>
-          <div id="search-table"></div>
-        </section>
-      </section>
+        </details>
+        <details id="settings">
+          <summary>Подробности</summary>
+          <p class="metadata" id="identity"></p>
+          <p id="sizes"></p>
+          <p id="usage"></p>
+          <p id="search-reason"></p>
+          <label id="budget-option" hidden>
+            <input type="checkbox" id="repeat-budget" checked>
+            <span id="budget-label"></span>
+          </label>
+          <button type="button" id="open-source" hidden>Предыдущий запуск</button>
+          <div class="downloads">
+            <a id="conclusion" hidden>Заключение</a>
+            <a id="predictions" hidden download>Прогнозы</a>
+            <a id="journal" hidden>Журнал</a>
+            <a id="replay-package" hidden>Архив</a>
+          </div>
+        </details>
+      </div>
     </section>
     <section id="library" aria-labelledby="library-title">
       <div class="library-bar">
@@ -116,7 +141,6 @@
       <div class="library-state" id="library-state" data-state="loading">
         <div class="index-art" aria-hidden="true"><i></i><i></i><i></i></div>
         <div><p id="status" role="status">Загрузка исследований…</p>
-          <p id="empty-hint" hidden>Начните с модели и набора данных. Здесь появятся результаты ваших проверок.</p>
         </div>
       </div>
       <ul id="studies" aria-label="Сохранённые исследования"></ul>
@@ -126,9 +150,12 @@
   <dialog id="guide" aria-labelledby="guide-title">
     <div class="dialog-head"><h2 id="guide-title">Методика</h2><button type="button" id="guide-close" aria-label="Закрыть методику">×</button></div>
     <ol class="method-list">
-      <li><strong>Проверка материалов</strong><p>Загрузите модель ONNX, размеченные данные, паспорт, регламент и каталог методик. BlindSpot проверит их совместимость.</p></li>
-      <li><strong>Поиск на F1</strong><p>Подготовьте выборки и запустите базовый расчёт. На поисковой выборке можно проверить, где снижается точность модели.</p></li>
-      <li><strong>Подтверждение на F2</strong><p>Зафиксируйте план и проверьте найденные закономерности на независимой выборке. Результаты войдут в заключение.</p></li>
+      <li><strong>Файлы</strong><p>Нужны модель ONNX с предобработкой, размеченные данные, паспорт, регламент и каталог методик.</p></li>
+      <li><strong>Поиск на F1</strong><p>Агенты ищут группы, где точность модели снижается. Расходы ограничены бюджетом запуска.</p></li>
+      <li><strong>Проверка на F2</strong><p>Из поиска на F1 в план попадают до 20 условий. Для подтверждения нижняя граница снижения точности должна превысить порог. В новых планах применяются границы Клоппера — Пирсона с поправкой Бонферрони.</p></li>
+      <li><strong>Обнаружен сигнал</strong><p>Измеренное снижение выше порога. Проверка показывает ухудшение, но пока нельзя уверенно сказать, что оно больше порога.</p></li>
+      <li><strong>Старые результаты</strong><p>«Новая оценка» пересчитывает сохранённые измерения для сравнения. «Исходная оценка» показывает решение по зафиксированному плану.</p></li>
+      <li><strong>Повтор</strong><p>Старые результаты сохраняются. При повторе используются прежние выборки, поэтому результаты на F2 подходят только для сравнения.</p></li>
     </ol>
   </dialog>
 </body>

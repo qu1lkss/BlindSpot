@@ -6,11 +6,27 @@ import os
 from pathlib import Path
 import socket
 import sys
+from time import time
 
 from .storage import StudyError, StudyStore, digest
+from .segment_reviews import ADAPTIVE
+from .time_budget import remaining
 
 
 SEARCH_FILES = {"model.onnx", "f1.parquet", "passport.json", "methods.json"}
+
+
+def verified_search(db, root, study_id):
+    from .versions import verified
+    rows = db.execute("SELECT path,sha256 FROM artifact WHERE research_id=? AND access='search' AND ready=1",
+                      (study_id,)).fetchall()
+    folder = root / "prepared/search"
+    expected = {Path(r["path"]).name: r["sha256"] for r in rows}
+    if ({r["path"] for r in rows} != {"prepared/search/" + name for name in SEARCH_FILES}
+            or {p.name for p in folder.iterdir()} != SEARCH_FILES or any(p.is_symlink() for p in folder.iterdir())):
+        raise StudyError(409, "search_files", "Состав поискового каталога изменился.")
+    verified(root, rows)
+    return expected
 
 
 def search_spec(store, study_id):
@@ -20,24 +36,33 @@ def search_spec(store, study_id):
         study = store.row(db, study_id)
         store.check_state(study, study["revision"], {"подготовлена", "базовый расчёт", "поиск"})
         verified(root, input_records(db, study_id))
-        rows = db.execute("SELECT path,sha256 FROM artifact WHERE research_id=? AND access='search' AND ready=1",
-                          (study_id,)).fetchall()
-        verified(root, rows)
-    folder = root / "prepared/search"
-    expected = {Path(r["path"]).name: r["sha256"] for r in rows}
-    actual = {p.name for p in folder.iterdir()}
-    if expected.keys() != SEARCH_FILES or actual != SEARCH_FILES or any(p.is_symlink() for p in folder.iterdir()):
-        raise StudyError(409, "search_files", "Состав поискового каталога изменился.")
+        expected = verified_search(db, root, study_id)
     policy = json.loads((root / "inputs/policy.json").read_text(encoding="utf-8-sig"))
     from .history import completed_history
     from .input_schema import Policy
+    from .search_queue import strategy_for
     policy = Policy.model_validate(policy).model_dump()
     with store.connection() as db:
-        base = db.execute("SELECT MIN(started),COUNT(*), MIN(CASE WHEN status='сохранён' THEN finished END) FROM experiment WHERE research_id=? AND kind='baseline'", (study_id,)).fetchone()
+        strategy = strategy_for(db, study_id)
+        rejected = []
+        if strategy in ADAPTIVE:
+            from .search_results import snapshot
+            rejected = [r['proposal']['rule'] for r in snapshot(db,study_id)
+                        if r['status']=='rejected' and r['proposal']['kind']=='segment']
+        count, ready = db.execute("""SELECT COUNT(*),MAX(status='сохранён') FROM experiment
+                                     WHERE research_id=? AND kind='baseline'""", (study_id,)).fetchone()
+        now = time()
+        left = remaining(db, study_id, policy["seconds"], now)
+        active = db.execute("""SELECT id,deadline FROM search_job
+                               WHERE research_id=? AND status='выполняется'""", (study_id,)).fetchone()
+        deadline = now + left.search
+        if active:
+            deadline = min(deadline, active["deadline"])
     return {"id": study_id, "history": completed_history(store, study_id), "hashes": expected, "memory_mb": policy["memory_mb"],
             "disk_mb": policy["disk_mb"], "seconds": policy["seconds"]["search"], 'policy': policy,
-            'search_deadline': base[2] + policy['seconds']['search'] if base[2] else None,
-            'experiments_used': base[1], 'overall_deadline': base[0] + policy['seconds']['total'] if base[0] else None}
+            'strategy': strategy, 'rejected_segments': rejected,
+            'search_deadline': deadline if ready else None, 'active_search_task': active["id"] if active else None,
+            'experiments_used': count, 'overall_deadline': now + left.total if count else None}
 
 
 def check_search_input(job):
@@ -92,7 +117,7 @@ if __name__ == "__main__":
             if feature is None:
                 from .search_features import search_materials, starting_feature
                 passport, catalog = search_materials(arguments[0])
-                feature = starting_feature(arguments[0], passport, catalog, job["method"])
+                feature = starting_feature(arguments[0], passport, catalog, job["method"], job["history"])
                 if feature is None:
                     raise ValueError("На F1 нет подходящего признака для этой методики.")
             output = retrieve(*arguments, job["method"], feature, job["query"], job["history"])

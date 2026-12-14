@@ -102,6 +102,13 @@ class ProviderResponseError(ValueError):
         self.usage = usage
 
 
+class OutputLimitError(ProviderResponseError):
+    error_code = 'output_limit'
+
+    def __init__(self, verified):
+        super().__init__('Модель исчерпала лимит длины ответа.', verified)
+
+
 def completion_result(body, policy):
     # В примерах REST используется result, справочник метода также
     # описывает непосредственно объект CompletionResponse.
@@ -139,6 +146,8 @@ def completion_text(result, verified):
         if not isinstance(alternatives, list) or len(alternatives) != 1:
             raise ProviderResponseError('Сервис модели: ожидалась одна альтернатива.', verified)
         item = alternatives[0]
+        if item['status'] == 'ALTERNATIVE_STATUS_TRUNCATED_FINAL':
+            raise OutputLimitError(verified)
         if item['status'] != 'ALTERNATIVE_STATUS_FINAL':
             raise ProviderResponseError('Сервис модели: ответ не завершён или отклонён.', verified)
         message = item['message']
@@ -189,12 +198,26 @@ def chat_result(body, policy):
     if not isinstance(choices, list) or len(choices) != 1 or not isinstance(choices[0], dict):
         raise ProviderResponseError('Ожидался один ответ модели.', verified)
     message = choices[0].get('message')
-    if (choices[0].get('finish_reason') != 'stop' or not isinstance(message, dict)
-            or message.get('role') != 'assistant' or message.get('refusal') or message.get('tool_calls')
-            or not isinstance(message.get('content'), str) or not message['content'].strip()
-            or not verified['output_tokens']):
-        raise ProviderResponseError('Модель не завершила ответ или отклонила запрос.', verified)
-    return {'content': message['content'], **verified}
+    finish = choices[0].get('finish_reason')
+    if not isinstance(message, dict) or message.get('role') != 'assistant' or message.get('tool_calls'):
+        raise ProviderResponseError('Сервис модели вернул неожиданный тип сообщения.', verified)
+    if message.get('refusal') or finish == 'content_filter':
+        raise ProviderResponseError('Модель отклонила запрос.', verified)
+    content = message.get('content')
+    empty = content is None or isinstance(content, str) and not content.strip()
+    if finish == 'length' or (finish == 'stop' and empty and verified['output_tokens'] == policy['max_tokens']):
+        raise OutputLimitError(verified)
+    if finish != 'stop' or not isinstance(content, str) or empty or not verified['output_tokens']:
+        raise ProviderResponseError('Модель не завершила ответ.', verified)
+    if policy.get('response_format') == 'prompt':
+        # Снимаем только внешнее оформление целого ответа. Не ищем объект внутри текста.
+        content = content.strip().removeprefix('\ufeff').strip()
+        first, _, rest = content.partition('\n')
+        if first.rstrip().lower() in ('```json', '```'):
+            block, newline, last = rest.rpartition('\n')
+            if newline and last.strip() == '```':
+                content = block.strip()
+    return {'content': content, **verified}
 
 
 def chat_request(policy, system, task, schema):
@@ -207,6 +230,11 @@ def chat_request(policy, system, task, schema):
         if mode == 'json_object':
             body['response_format'] = {'type': mode}
         system += '\nReturn only a JSON object matching this schema: ' + json.dumps(schema, ensure_ascii=False)
+        if mode == 'prompt':
+            system += ('\nOutput exactly one JSON object, no Markdown, no code fences, no surrounding text. '
+                       'Start with { and end with }. Use double quotes for every key and string. '
+                       'Use Russian guillemets «» inside Russian sentences. No trailing commas. '
+                       'Return the data, not the schema.')
     body['messages'] = [{'role': 'system', 'content': system}, {'role': 'user', 'content': task}]
     return body
 
@@ -246,48 +274,52 @@ class YandexAPI:
         self.policy = dict(policy)
         self.config_path = Path(config_path or os.environ.get('BLINDSPOT_MODEL_CONFIG', 'models/yandex.json'))
 
-    def _check_operator_config(self):
-        check_language(self.policy)
+    def _check_operator_config(self, policy):
+        check_language(policy)
         for config in operator_profiles(self.config_path.with_suffix('.d'), self.config_path):
             trusted = config['language']
-            if any(trusted[key] != self.policy[key] for key in
+            if any(trusted[key] != policy[key] for key in
                    ('model_uri', 'model_version', 'context_tokens', 'input_rub_per_1k', 'output_rub_per_1k')):
                 continue
-            if (trusted.get('api', 'text_generation') != self.policy.get('api', 'text_generation')
-                    or trusted.get('response_format', 'json_schema') != self.policy.get('response_format', 'json_schema')):
+            if (trusted.get('api', 'text_generation') != policy.get('api', 'text_generation')
+                    or trusted.get('response_format', 'json_schema') != policy.get('response_format', 'json_schema')):
                 continue
             if type(self.money_limit) not in (int, float) or not 0 < self.money_limit <= config['money_limit']:
                 continue
-            if all(self.policy[key] <= trusted[key] for key in ('max_tokens', 'max_calls', 'retries', 'call_seconds')):
+            if all(policy[key] <= trusted[key] for key in ('max_tokens', 'max_calls', 'retries', 'call_seconds')):
                 return
         raise ValueError('Модель, тариф или лимиты не совпадают с настройками оператора на ВМ.')
 
     def preflight(self, event):
+        policy = self.policy
+        if 'max_output_tokens' in event:
+            policy = {**policy, 'max_tokens': event['max_output_tokens']}
         try:
-            self._check_operator_config()
+            self._check_operator_config(policy)
         except ValueError as error:
             raise ProviderPreflightError(str(error)) from None
         if event.get('role') not in ('researcher', 'critic', 'result_critic'):
             raise ProviderPreflightError('Неизвестная роль облачной модели.')
-        if event.get('model_uri', self.policy['model_uri']) != self.policy['model_uri']:
+        if event.get('model_uri', policy['model_uri']) != policy['model_uri']:
             raise ProviderPreflightError('URI запроса не совпадает с регламентом.')
+        return policy
 
     def generate(self, event, overall_deadline):
-        self.preflight(event)
-        deadline = min(event['deadline'], overall_deadline, time.time() + self.policy['call_seconds'])
+        policy = self.preflight(event)
+        deadline = min(event['deadline'], overall_deadline, time.time() + policy['call_seconds'])
         submitted = False
         try:
             with request_deadline(deadline):
                 prompt = event['prompt']
                 task = json.dumps({'context': prompt['context'], 'task': prompt['task']},
                                   ensure_ascii=False, allow_nan=False, separators=(',', ':'))
-                chat = self.policy.get('api') == 'chat'
+                chat = policy.get('api') == 'chat'
                 if chat:
-                    body = chat_request(self.policy, prompt['system'], task, event['schema'])
+                    body = chat_request(policy, prompt['system'], task, event['schema'])
                 else:
-                    body = {'modelUri': self.policy['model_uri'],
-                            'completionOptions': {'stream': False, 'temperature': self.policy['temperature'],
-                                                  'maxTokens': str(self.policy['max_tokens'])},
+                    body = {'modelUri': policy['model_uri'],
+                            'completionOptions': {'stream': False, 'temperature': policy['temperature'],
+                                                  'maxTokens': str(policy['max_tokens'])},
                             'messages': [{'role': 'system', 'text': prompt['system']},
                                          {'role': 'user', 'text': task}],
                             'jsonSchema': {'schema': event['schema']}}
@@ -297,11 +329,11 @@ class YandexAPI:
                 headers = {'Content-Type': 'application/json', 'Authorization': auth,
                            'x-data-logging-enabled': 'false'}
                 if chat:
-                    headers['OpenAI-Project'] = self.policy['model_uri'].split('/')[2]
+                    headers['OpenAI-Project'] = policy['model_uri'].split('/')[2]
                 submitted = True
                 response = _request_json(CHAT_URL if chat else COMPLETION_URL, data=data, deadline=deadline,
                                          headers=headers)
-                return chat_result(response, self.policy) if chat else completion_result(response, self.policy)
+                return chat_result(response, policy) if chat else completion_result(response, policy)
         except (ValueError, OSError) as error:
             if submitted:
                 raise

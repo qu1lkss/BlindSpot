@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import secrets
+import shutil
 import socket
 import tempfile
 import threading
@@ -18,7 +19,10 @@ import uvicorn
 
 from blindspot.access import assign_legacy
 from blindspot.api import create_app
-from blindspot.storage import StudyStore
+from blindspot.storage import StudyStore, digest
+from blindspot.versions import prepare_version
+from blindspot.model_budget import search_capacity
+from blindspot.agent_models import apply_profile, available_profiles
 
 
 class HttpAccessTest(unittest.TestCase):
@@ -35,7 +39,10 @@ class HttpAccessTest(unittest.TestCase):
             (cls.accounts / name).write_text(hashlib.sha256(password.encode()).hexdigest())
             cls.passwords[name] = password
         cls.store = StudyStore(root / "data")
+        cls.profiles = root / "profiles"
+        cls.profiles.mkdir()
         with patch.dict("os.environ", {"BLINDSPOT_ACCESS_MODE": "accounts",
+                                       "BLINDSPOT_PROFILES": str(cls.profiles),
                                        "BLINDSPOT_ACCOUNTS": str(cls.accounts)}):
             app = create_app(cls.store.directory)
         listener = socket.socket()
@@ -95,7 +102,7 @@ class HttpAccessTest(unittest.TestCase):
             with self.subTest(endpoint=endpoint):
                 self.assertEqual(self.http(path + endpoint, "bob")[0], 404)
                 self.assertEqual(self.http(path + endpoint)[0], 401)
-        for action in ("validate", "prepare", "start", "search", "stop", "freeze", "confirm"):
+        for action in ("validate", "prepare", "start", "search", "stop", "freeze", "confirm", "repeat"):
             self.assertEqual(self.http(path + "/" + action, "bob", "POST", b"",
                                        {"If-Match": "0", "Idempotency-Key": key})[0], 404)
         listed = json.loads(self.http("/studies", "bob")[2])["items"]
@@ -110,6 +117,92 @@ class HttpAccessTest(unittest.TestCase):
         self.assertEqual(json.loads(data)["study"], study)
         self.assertIsInstance(json.loads(data)["model_calls"], list)
         self.assertNotIn(self.passwords["alice"].encode(), data)
+
+    def test_repeat_is_private_and_idempotent(self):
+        folder = self.store.directory / "repeat-input"
+        shutil.copytree("examples/binary", folder)
+        study = self.store.create(folder, {p.name: digest(p) for p in folder.iterdir()},
+                                  str(uuid4()), owner="alice")["id"]
+        self.store.validate(study, 0, "check", lambda _: {"valid": True, "errors": []})
+        prepared = prepare_version(self.store, study, 1, "prepare")
+        with self.store.connection(write=True) as db:
+            db.execute("UPDATE research SET stage='остановлена' WHERE id=?", (study,))
+        path = "/studies/" + study + "/repeat"
+        headers = {"If-Match": str(prepared["revision"]), "Idempotency-Key": str(uuid4())}
+        self.assertEqual(self.http(path, "bob", "POST", b"", headers)[0], 404)
+        status, _, data = self.http(path, "alice", "POST", b"", headers)
+        self.assertEqual(status, 201, data)
+        self.assertEqual(data, self.http(path, "alice", "POST", b"", headers)[2])
+        child = json.loads(data)["id"]
+        self.assertEqual(self.http("/studies/" + child, "bob")[0], 404)
+        self.assertEqual(json.loads(self.http("/studies/" + child, "alice")[2])["repeat_of"], study)
+        items = json.loads(self.http("/studies", "alice")[2])["items"]
+        self.assertEqual([i["id"] for i in items if i.get("repeat_of") == study], [child])
+
+    def test_repeat_updates_only_the_copy_with_the_displayed_budget(self):
+        folder = self.store.directory / "budget-input"
+        shutil.copytree("examples/binary", folder)
+        profile = self.profiles / "qwen.json"
+        self.addCleanup(profile.unlink, missing_ok=True)
+        language = dict(transport="yandex_ai_studio", api="chat", prompt_version="3",
+                        model_uri="gpt://fixture/qwen-test", model_version="qwen-test", max_calls=10,
+                        max_tokens=4096, context_tokens=262144, retries=0, call_seconds=90,
+                        temperature=0., input_rub_per_1k=.2, output_rub_per_1k=.3)
+        profile.write_text(json.dumps(dict(paid=True, language=language, money_limit=100)))
+        policy = folder / "policy.json"
+        original = json.loads(policy.read_text())
+        original.update(search_experiments=11, max_experiments=16, confirmation_experiments=5, max_candidates=5)
+        policy.write_text(json.dumps(original))
+        apply_profile(policy, self.profiles, available_profiles(self.profiles)[0]["id"])
+        before = policy.read_bytes()
+        sid = self.store.create(folder, {p.name: digest(p) for p in folder.iterdir()}, str(uuid4()), owner="alice")["id"]
+        self.store.validate(sid, 0, "validate", lambda _: dict(valid=True, errors=[]))
+        ready = prepare_version(self.store, sid, 1, "prepare")
+        with self.store.connection(write=True) as db:
+            db.execute("UPDATE research SET stage='остановлена' WHERE id=?", (sid,))
+        path = "/studies/" + sid
+        self.assertFalse(json.loads(self.http(path, "alice")[2]).get("repeat_budget"))
+        language["max_calls"] = 50
+        language["max_tokens"] = 8192
+        profile.write_text(json.dumps(dict(paid=True, language=language, money_limit=150)))
+        offer = json.loads(self.http(path, "alice")[2]).get("repeat_budget")
+        self.assertIsNotNone(offer)
+        self.assertEqual((offer["max_calls"], offer["money_limit"]), (50, 150))
+        body = ("budget_profile=" + offer["id"]).encode()
+        headers = {"If-Match": str(ready["revision"]), "Idempotency-Key": str(uuid4())}
+        status, _, data = self.http(path + "/repeat", "alice", "POST", body, headers)
+        self.assertEqual(status, 201, data)
+        child = json.loads(data)["id"]
+        self.assertEqual(self.http(path + "/repeat", "alice", "POST", body, headers)[2], data)
+        self.assertEqual(self.http(path + "/repeat", "alice", "POST", b"", headers)[0], 409)
+        root = self.store.versions / child
+        updated = json.loads((root / "inputs/policy.json").read_bytes())
+        self.assertEqual((updated["language"]["max_calls"], updated["money_limit"]), (50, 150))
+        self.assertEqual(updated["language"]["max_tokens"], 8192)
+        self.assertEqual((updated["search_experiments"], updated["max_experiments"]), (26, 31))
+        self.assertEqual((updated["confirmation_experiments"], updated["max_candidates"]), (5, 5))
+        self.assertEqual((self.store.versions / sid / "inputs/policy.json").read_bytes(), before)
+        manifest = json.loads((root / "prepared/manifest.json").read_text())
+        self.assertEqual(next(e["sha256"] for e in manifest["artifacts"] if e["path"] == "inputs/policy.json"),
+                         digest(root / "inputs/policy.json"))
+        with self.store.connection() as db:
+            self.assertEqual(search_capacity(self.store, db, child), (50, None))
+        headers["Idempotency-Key"] = str(uuid4())
+        for bad in [b"21", b"0", b"-2", b"3.5"]:
+            self.assertEqual(self.http(path + "/repeat", "alice", "POST",
+                                       body + b"&confirmation_limit=" + bad, headers)[0], 422)
+        status, _, payload = self.http(path + "/repeat", "alice", "POST",
+                                       body + b"&confirmation_limit=20", headers)
+        self.assertEqual(status, 201, payload)
+        expanded = json.loads(payload)["id"]
+        actual = json.loads((self.store.versions / expanded / "inputs/policy.json").read_bytes())
+        self.assertEqual(actual, {**updated, "max_experiments": 46, "max_candidates": 20,
+                                  "confirmation_experiments": 20})
+        self.assertEqual(json.loads(self.http("/studies/" + expanded, "alice")[2])["confirmation_limit"], 20)
+        self.assertEqual((self.store.versions / sid / "inputs/policy.json").read_bytes(), before)
+        profile.write_text(json.dumps(dict(paid=True, language=language, money_limit=175)))
+        headers["Idempotency-Key"] = str(uuid4())
+        self.assertEqual(self.http(path + "/repeat", "alice", "POST", body, headers)[0], 409)
 
     def test_existing_unowned_study_requires_explicit_assignment(self):
         study = str(uuid4())

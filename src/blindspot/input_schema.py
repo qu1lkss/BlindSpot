@@ -95,7 +95,8 @@ class Passport(Schema):
 class Seconds(Schema):
     validation: Annotated[Positive, Field(le=300)]
     preparation: Annotated[Positive, Field(le=120)]
-    baseline: Annotated[Positive, Field(le=300)]
+    # Для совместимости с сохранёнными регламентами. Базовый расчёт использует total.
+    baseline: Annotated[Positive, Field(le=3600)] | None = None
     search: Annotated[Positive, Field(le=2580)]
     confirmation: Annotated[Positive, Field(le=600)]
     summary: Annotated[Positive, Field(le=120)]

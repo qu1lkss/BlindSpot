@@ -1,0 +1,15 @@
+{
+  "sealed": 1797186644.5557296,
+  "studies": {
+    "credit-default": {
+      "plan": "c7128f1d4bc023b8b02164e93debe3db4864fe4d12ee9e57b9131d4f786edeb6"
+    },
+    "letter-recognition": {
+      "plan": "58a00ed6e54952f0250b693a493ff5fa3ead15f71b71cf591fb0976f69f4acae"
+    },
+    "shopper-intent": {
+      "plan": "9136029ad6102659a59e01e1d601f85fd85441a5a5b4c226823f29d31364978b"
+    }
+  },
+  "controls_sha256": "3f6ef2847b25eb9bb8ee50e504c8af24c633910ec6f7140ee5b92d205e390027"
+}

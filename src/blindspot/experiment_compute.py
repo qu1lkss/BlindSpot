@@ -94,7 +94,11 @@ def compute_experiment(folder, work, spec, *, data_path=None):
                       'selected': selected})
     pq.write_table(table, temporary)
     temporary.replace(output)
-    return {'rows': len(rows), 'selected': len(left), 'reference': len(right), 'effect': effect,
+    paired = {}
+    if data_path is not None and spec['kind'] in ('noise', 'missing'):
+        paired = {'lost': sum(t == x and t != y for t,x,y in zip(truth,base,after)),
+                  'gained': sum(t != x and t == y for t,x,y in zip(truth,base,after))}
+    return {**paired, 'rows': len(rows), 'selected': len(left), 'reference': len(right), 'effect': effect,
             'reference_accuracy': before_accuracy,
             'reason': 'Пустая сравниваемая группа.' if effect is None else None,
             'measurements': metric_rows([truth[i] for i in left], [after[i] for i in left], passport['classes']) if left else

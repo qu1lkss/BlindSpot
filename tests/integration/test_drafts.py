@@ -2,6 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 from uuid import uuid4
 
 from blindspot.storage import StudyError, StudyStore, digest
@@ -40,6 +41,23 @@ class DraftTest(unittest.TestCase):
         with self.assertRaises(StudyError) as raised:
             self.store.validate(study_id, 0, str(uuid4()), lambda _: self.fail())
         self.assertEqual(raised.exception.status, 409)
+
+    def test_duplicate_commits_between_command_and_revision_reads(self):
+        study = self.study["id"]
+        concurrent = StudyStore(self.root)
+        committed = []
+
+        def lookup(db, scope, key, request):
+            cached = StudyStore.previous(db, scope, key, request)
+            if not committed:
+                self.assertIsNone(cached)
+                committed.append(concurrent.validate(study, 0, key, lambda _: {"valid": True, "errors": []}))
+            return cached
+
+        with patch.object(self.store, "previous", lookup):
+            reply = self.store.validate(study, 0, "duplicate", lambda _: {"valid": False, "errors": ["late"]})
+        self.assertEqual(reply, committed[0])
+        self.assertEqual(self.store.detail(study)["revision"], 1)
 
     def test_missing_version(self):
         with self.assertRaises(StudyError) as raised:

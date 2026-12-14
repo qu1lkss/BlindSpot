@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from .access import authenticate, check_owner
-from .agent_models import apply_profile, available_profiles
+from .agent_models import apply_profile, available_profiles, repeat_budget, set_confirmation_limit
 from .inspection import inspect_inputs
 from .storage import StudyError, StudyStore, digest
 
@@ -49,8 +49,7 @@ def create_app(directory: Path) -> FastAPI:
         store.initialize()
         with store.connection(write=True) as db:
             interrupt(db)
-            db.execute("""UPDATE search_job SET status='ошибка',reason='Контроллер перезапущен.'
-                          WHERE status='выполняется'""")
+            search_queue.interrupt(db, "Контроллер перезапущен.")
             for row in db.execute("SELECT research_id,id FROM experiment WHERE status='выполняется'").fetchall():
                 fail(db, *row, "Контроллер перезапущен во время базового расчёта.")
         async def watch_deadlines():
@@ -121,11 +120,18 @@ def create_app(directory: Path) -> FastAPI:
 
     @api.get("/studies/{study_id}")
     def detail(study_id: str):
-        return store.detail(study_id)
+        result = store.detail(study_id)
+        if result.get("can_repeat") and result.get("agent_model"):
+            from .confirmation import load_policy
+            offer = repeat_budget(load_policy(store.versions / study_id), profiles)
+            if offer:
+                result["repeat_budget"] = offer
+        return result
 
     @api.post("/studies", status_code=201)
     def create(request: Request, model: UploadFile, data: UploadFile, passport: UploadFile, policy: UploadFile,
-               methods: UploadFile, agent_profile: str = Form(""), headers=Depends(command_headers)):
+               methods: UploadFile, agent_profile: str = Form(""), expand_search: bool = Form(False),
+               confirmation_limit: int | None = Form(None, ge=1, le=20), headers=Depends(command_headers)):
         key, revision = headers
         if revision != 0:
             raise StudyError(409, "stale_revision", "Для нового исследования нужна ревизия 0.")
@@ -146,7 +152,10 @@ def create_app(directory: Path) -> FastAPI:
                         checksum.update(chunk)
                 hashes[name] = checksum.hexdigest()
             if agent_profile:
-                apply_profile(inputs / "policy.json", profiles, agent_profile)
+                apply_profile(inputs / "policy.json", profiles, agent_profile, expand_search=expand_search)
+            if confirmation_limit is not None:
+                set_confirmation_limit(inputs / "policy.json", confirmation_limit)
+            if agent_profile or confirmation_limit is not None:
                 hashes["policy.json"] = digest(inputs / "policy.json")
             return store.create(inputs, hashes, key, owner=request.state.username)
 
@@ -160,6 +169,14 @@ def create_app(directory: Path) -> FastAPI:
         from .versions import prepare_version
         key, revision = headers
         return prepare_version(store, study_id, revision, key)
+
+    @api.post("/studies/{study_id}/repeat", status_code=201)
+    def repeat(study_id: str, budget_profile: str = Form(""),
+               confirmation_limit: int | None = Form(None, ge=1, le=20), headers=Depends(command_headers)):
+        from .versions import repeat_study
+        key, revision = headers
+        return repeat_study(store, study_id, revision, key, profiles=profiles, budget_profile=budget_profile,
+                            confirmation_limit=confirmation_limit)
 
     @api.post("/studies/{study_id}/start", status_code=202)
     def start(study_id: str, headers=Depends(command_headers)):

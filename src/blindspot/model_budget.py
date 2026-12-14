@@ -11,10 +11,18 @@ from time import time
 from uuid import UUID
 
 from .knowledge import _json
+from .segment_reviews import ADAPTIVE
 from .storage import StudyError, StudyStore
+from .time_budget import remaining
 
 
 def install(db):
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS local_action (
+            research_id TEXT NOT NULL REFERENCES research(id), id TEXT NOT NULL,
+            decision_id TEXT, experiment_id TEXT, record TEXT NOT NULL,
+            PRIMARY KEY(research_id, id))
+    """)
     db.execute("""
         CREATE TABLE IF NOT EXISTS model_call (
             research_id TEXT NOT NULL REFERENCES research(id), id TEXT NOT NULL,
@@ -39,6 +47,7 @@ def _amount(input_tokens, output_tokens, rates):
 
 
 def _policy(store, db, study):
+    from .cloud_contract import operator_profiles
     from .input_schema import Policy
 
     row = db.execute("""SELECT sha256 FROM artifact WHERE research_id=? AND id='policy.json'
@@ -53,6 +62,16 @@ def _policy(store, db, study):
     if (not policy.paid or not policy.money_limit or not policy.language
             or policy.language.transport != 'yandex_ai_studio'):
         raise ValueError('Платные обращения к языковой модели не разрешены регламентом.')
+    # Только явное разрешение оператора для этой версии. C1 и старые резервы остаются неизменными.
+    directory = Path(os.environ.get('BLINDSPOT_PROFILES', '/run/blindspot/models'))
+    for profile in operator_profiles(directory):
+        limits = profile.get('output_limits')
+        limit = limits.get(study) if isinstance(limits, dict) else None
+        if (type(limit) is int and limit > policy.language.max_tokens
+                and policy.money_limit <= profile['money_limit']
+                and profile['language'] == {**policy.language.model_dump(), 'max_tokens': limit}):
+            policy = policy.model_copy(update={'language': policy.language.model_copy(update={'max_tokens': limit})})
+            break
     return policy
 
 
@@ -62,8 +81,42 @@ def _snapshot(db, study):
 
 
 def totals(db, study):
+    """Keep reserves in the budget, but display only verified token usage."""
+    calls, cost, usage = db.execute("""
+        SELECT COUNT(*), COALESCE(SUM(accounted_microrub), 0),
+               COALESCE(SUM(accounted_microrub) FILTER (
+                   WHERE json_extract(record, '$.billing') = 'usage'), 0)
+        FROM model_call WHERE research_id=?
+    """, (study,)).fetchone()
+    return {'calls_used': calls, 'accounted_microrub': cost, 'usage_microrub': usage}
+
+
+def _allowance(db, study, policy, *, followups=0):
+    model = policy.language
+    rates = {'input_rub_per_1k': model.input_rub_per_1k, 'output_rub_per_1k': model.output_rub_per_1k}
+    charge = _amount(model.context_tokens, model.max_tokens, rates)
     calls, cost = _snapshot(db, study)
-    return {'calls_used': calls, 'accounted_microrub': cost}
+    limit = min(math.floor(Fraction(str(policy.money_limit)) * 1_000_000), 2**63 - 1)
+    # Для следующей роли нужен полный резерв даже после самого дешёвого
+    # допустимого ответа предыдущей роли. Реальный расход проверяем при settle.
+    minimum = charge + followups * _amount(1, 1, rates)
+    return model.max_calls - calls, cost + minimum <= limit, charge, rates
+
+
+def search_capacity(store, db, study):
+    """Предварительная проверка. Перед каждым запросом reserve проверит лимиты под блокировкой."""
+    policy = _policy(store, db, study)
+    used = db.execute('SELECT COUNT(*) FROM experiment WHERE research_id=?', (study,)).fetchone()[0]
+    left, funded, _, _ = _allowance(db, study, policy, followups=1)
+    if used >= min(policy.search_experiments, policy.max_experiments):
+        return left, 'Достигнут лимит поисковых опытов.'
+    if left <= 0:
+        return left, 'Достигнут лимит обращений к модели.'
+    if left == 1:
+        return left, 'Осталось одно обращение к модели. Для следующей гипотезы нужны два.'
+    if not funded:
+        return left, 'Остатка бюджета не хватает для резерва на следующий запрос.'
+    return left, None
 
 
 def _record(row):
@@ -91,6 +144,39 @@ def get_call(store, study, call_id):
 def events(db, study):
     return [_record(row) for row in db.execute(
         'SELECT * FROM model_call WHERE research_id=? ORDER BY rowid', (study,))]
+
+
+def local_actions(db, study):
+    return [_record(row) for row in db.execute(
+        'SELECT *,0 AS accounted_microrub FROM local_action WHERE research_id=? ORDER BY rowid', (study,))]
+
+
+def record_local(store, study, body):
+    """Только диспетчер регистрирует решение правил. Бюджет API не затрагивается."""
+    from .search_queue import strategy_for
+    from .language import build_request, local_reply, parse_reply
+    call, task = _uuid(body['id']), _uuid(body['task_id'])
+    with store.connection(write=True) as db:
+        deadline = _search_deadline(db, study, task, body['deadline'])
+        now = time()
+        if (strategy_for(db,study) not in ADAPTIVE or now >= deadline or not db.execute(
+                "SELECT 1 FROM search_job WHERE research_id=? AND id=? AND status='выполняется'",
+                (study,task)).fetchone()):
+            raise ValueError('Локальное решение вне действующего задания.')
+        role, prompt = body['role'], body['prompt']
+        if (role not in ('researcher','critic')
+                or db.execute('SELECT 1 FROM model_call WHERE research_id=? AND id=?',(study,call)).fetchone()):
+            raise ValueError('Недопустимое локальное решение.')
+        payload = body['task']
+        expected, schema = build_request(role,prompt['context'],payload)
+        automatic = local_reply(role,payload)
+        if (payload.get('strategy') != strategy_for(db, study) or expected != prompt or automatic is None or
+                parse_reply(role,_json(automatic),prompt['context'],payload,schema) != body['response']):
+            raise ValueError('Не удалось подтвердить локальное решение.')
+        result = dict(id=call,task_id=task,role=role,local=True,billing='local',status='ok',
+                      started=now,finished=now,prompt=prompt,sources=body['sources'],response=body['response'])
+        db.execute('INSERT INTO local_action(research_id,id,record) VALUES (?,?,?)',(study,call,_json(result)))
+        return result
 
 
 def _search_deadline(db, study, task_id, deadline):
@@ -128,26 +214,38 @@ def reserve(store, study, body):
         deadline = _search_deadline(db, study, task_id, deadline)
         policy = _policy(store, db, study)
         model = policy.language
-        base = db.execute("""SELECT MIN(started), MIN(finished) FROM experiment
-                             WHERE research_id=? AND kind='baseline' AND status='сохранён'""", (study,)).fetchone()
-        if base[1] is None:
+        base = db.execute("""SELECT 1 FROM experiment WHERE research_id=? AND kind='baseline'
+                             AND status='сохранён' AND finished IS NOT NULL""", (study,)).fetchone()
+        if not base:
             raise ValueError('Базовый опыт не завершён.')
         used = db.execute("SELECT COUNT(*) FROM experiment WHERE research_id=?", (study,)).fetchone()[0]
         if body['role'] != 'result_critic' and used >= min(policy.max_experiments, policy.search_experiments):
             raise ValueError('Исчерпан бюджет поисковых опытов.')
         now = time()
-        deadline = min(deadline, base[0] + policy.seconds.total, base[1] + policy.seconds.search,
-                       now + model.call_seconds)
+        left = remaining(db, study, policy.seconds.model_dump(), now)
+        deadline = min(deadline, now + min(left), now + model.call_seconds)
         if deadline <= now:
             raise ValueError('Истёк срок поиска.')
-        if db.execute('SELECT 1 FROM model_call WHERE research_id=? AND id=?', (study, call)).fetchone():
+        if (db.execute('SELECT 1 FROM model_call WHERE research_id=? AND id=?', (study, call)).fetchone()
+                or db.execute('SELECT 1 FROM local_action WHERE research_id=? AND id=?',(study,call)).fetchone()):
             # A lost RPC acknowledgement cannot authorize sending the same paid request again.
             raise ValueError('Обращение уже зарезервировано.')
-        rates = {'input_rub_per_1k': model.input_rub_per_1k, 'output_rub_per_1k': model.output_rub_per_1k}
-        charge = _amount(model.context_tokens, model.max_tokens, rates)
-        calls, cost = _snapshot(db, study)
-        limit = math.floor(Fraction(str(policy.money_limit)) * 1_000_000)
-        if calls >= model.max_calls or cost + charge > limit or cost + charge > 2**63 - 1:
+        scheduled = task_id and db.execute(
+            'SELECT 1 FROM search_job WHERE research_id=? AND id=?', (study, task_id)).fetchone()
+        fingerprint = hashlib.sha256(_json([prompt, schema]).encode()).hexdigest()
+        followups = 0
+        if scheduled:
+            # Проверяем под той же блокировкой, что и INSERT. После потери связи
+            # у нового исполнителя идентификатор другой, задание может совпасть.
+            if db.execute("""SELECT 1 FROM model_call WHERE research_id=?
+                             AND json_extract(record,'$.request_sha256')=?
+                             AND json_extract(record,'$.role')=?
+                             AND json_extract(record,'$.billing')!='not_sent' LIMIT 1""",
+                          (study, fingerprint, body['role'])).fetchone():
+                raise ValueError('Запрос уже учтён. Автоматический повтор отменён.')
+            followups = {'researcher': 1, 'critic': 0, 'result_critic': 2}[body['role']]
+        left, funded, charge, rates = _allowance(db, study, policy, followups=followups)
+        if left <= followups or not funded:
             raise ValueError('Исчерпан лимит обращений или денежный бюджет на вызовы модели.')
         experiment = None
         if body['role'] == 'result_critic':
@@ -166,7 +264,7 @@ def reserve(store, study, body):
                   'max_input_tokens': model.context_tokens, 'max_output_tokens': model.max_tokens,
                   'rates': rates, 'generation': {'temperature': model.temperature, 'max_tokens': model.max_tokens},
                   'prompt_version': model.prompt_version, 'prompt': prompt, 'schema': schema,
-                  'sources': sources, 'request_sha256': hashlib.sha256(_json([prompt, schema]).encode()).hexdigest()}
+                  'sources': sources, 'request_sha256': fingerprint}
         db.execute('INSERT INTO model_call(research_id,id,accounted_microrub,record,experiment_id) VALUES (?,?,?,?,?)',
                    (study, call, charge, _json(record), experiment))
         return _load(db, study, call)
@@ -216,6 +314,9 @@ def settle(store, study, body):
                       finished=now, accounted_microrub=cost)
         if reason:
             record['reason'] = str(reason)[:400]
+            if (body.get('error_code') in ('invalid_reply', 'output_limit') and body.get('outcome') == 'error'
+                    and record['billing'] == 'usage' and not expired and now < record['deadline']):
+                record['error_code'] = body['error_code']
         else:
             record.pop('reason', None)
             record['response'] = body['response']
@@ -229,7 +330,11 @@ def bind_decision(db, study, admission):
     ids = admission['call_ids']
     if not isinstance(ids, list) or not ids or len(set(ids)) != len(ids):
         raise ValueError('Неверный список обращений модели в решении.')
-    calls = [_load(db, study, _uuid(call)) for call in ids]
+    calls = []
+    for call in ids:
+        local = db.execute('SELECT *,0 AS accounted_microrub FROM local_action WHERE research_id=? AND id=?',
+                           (study,_uuid(call))).fetchone()
+        calls.append(_record(local) if local else _load(db, study, call))
     if any(c.get('decision_id') for c in calls):
         raise ValueError('Обращение уже связано с другим решением.')
     accepted = [c for c in calls if c['status'] == 'ok']
@@ -241,8 +346,10 @@ def bind_decision(db, study, admission):
             or accepted[0]['sources'] != accepted[1]['sources']
             or accepted[1]['prompt']['task'].get('proposal') != admission['proposal']):
         raise ValueError('Предложение или решение Критика расходится с журналом диспетчера.')
-    db.executemany('UPDATE model_call SET decision_id=?, experiment_id=? WHERE research_id=? AND id=?',
-                   [(admission['decision_id'], admission['experiment_id'], study, c['id']) for c in calls])
+    for c in calls:
+        table = 'local_action' if c.get('local') else 'model_call'
+        db.execute(f'UPDATE {table} SET decision_id=?, experiment_id=? WHERE research_id=? AND id=?',
+                   (admission['decision_id'], admission['experiment_id'], study, c['id']))
 
 
 if __name__ == '__main__':
@@ -252,6 +359,8 @@ if __name__ == '__main__':
         body = json.load(sys.stdin)
         if action == 'get':
             result = get_call(store, study, body['id'])
+        elif action == 'record_local':
+            result = record_local(store, study, body)
         elif action == 'reserve':
             result = reserve(store, study, body)
         elif action == 'settle':

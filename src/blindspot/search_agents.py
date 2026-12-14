@@ -10,10 +10,11 @@ from .knowledge import retrieve
 from .language import Ledger, DispatcherModel, ask
 from .search_features import search_materials, segment_options, starting_feature
 from .search_round import run_round
+from .segment_reviews import ADAPTIVE, GUIDED
 from .experiment_compute import compute_experiment
 
 
-def review_task(parent):
+def review_task(parent, menu=None):
     if parent['status'] != 'completed':
         raise ValueError('Для оценки Критика нужен завершённый опыт F1.')
     result = parent['result']
@@ -22,16 +23,21 @@ def review_task(parent):
     spec = parent['parameters']
     conditions = {'rule': spec['rule']} if spec['kind'] == 'segment' else {
         'kind': spec['kind'], 'parameters': spec['parameters']}
+    if menu and menu.get('strategy') in ADAPTIVE:
+        conditions.update(strategy=menu['strategy'], selected=result['selected'], reference=result['reference'],
+                          effect=result['effect'], threshold=menu['threshold'], min_group=menu['min_group'],
+                          alternatives=[{k:c[k] for k in ('rule','selected','reference','outside_previous','nearest')
+                                         if k in c} for c in menu['choices']])
     return {'parent': parent['decision_id'], 'required_source': 'experiment:' + parent['experiment_id'],
             **conditions, 'selected_accuracy': accuracy, 'reference_accuracy': result.get('reference_accuracy', reference_accuracy)}
 
 
-def continuation(parent, context, policy, ledger, model):
+def continuation(parent, context, policy, ledger, model, menu=None):
     base = {'parent': parent['decision_id']}
     if parent['status'] == 'rejected' and parent['critique']['decision'] == 'refine':
         return {**base, 'critic_message': parent['critic_call_id'],
                 'previous_proposal': parent['proposal'], 'feedback': parent['critique']['feedback']}
-    payload = review_task(parent)
+    payload = review_task(parent, menu)
     # Повтор команды использует уже записанное решение по этому опыту.
     review = next((event for event in ledger.events() if event['role'] == 'result_critic'
                    and event['status'] == 'ok' and event['prompt']['task'].get('parent') == base['parent']), None)
@@ -43,6 +49,10 @@ def continuation(parent, context, policy, ledger, model):
         return {'status': 'stopped', 'reason': feedback, 'critic_message': review['id'],
                 'parent': base['parent'], 'calls_used': ledger.used()}
     previous = {'previous_rule': payload['rule']} if 'rule' in payload else {'previous_proposal': parent['proposal']}
+    if payload.get('strategy') == GUIDED:
+        if review['prompt']['task'] != payload:
+            raise ValueError('Изменились варианты уточнения после оценки Критика.')
+        previous['refine_choice'] = review['response']['refine_choice']
     return {**base, **previous, 'critic_message': review['id'], 'feedback': feedback,
             'required_source': payload['required_source']}
 
@@ -57,8 +67,10 @@ def run_agents(job):
     # Один оркестратор A22 на версию: индекс и журнал не расходятся.
     with (work / 'search.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        scheduled = job.get('task_id') is not None and job['task_id'] == job.get('active_search_task')
         ledger = Ledger(work, job['id'], policy,
-                        min(job['overall_deadline'], job['search_deadline'], time.time() + job['seconds']))
+                        min(job['overall_deadline'], job['search_deadline'], time.time() + job['seconds']),
+                        scheduled=scheduled)
         check_search_input(job)
         if time.time() >= ledger.deadline:
             raise ValueError('Исчерпан срок поиска.')
@@ -76,32 +88,40 @@ def run_agents(job):
                 raise ValueError('Признак или методика отличаются от исходной гипотезы.')
             feature = original['feature']
         elif feature is None:
-            feature = starting_feature(folder, passport, catalog, job['method'])
+            feature = starting_feature(folder, passport, catalog, job['method'], job['history'])
             if feature is None:
-                return {'status': 'stopped', 'reason': 'На F1 нет подходящего признака для этой методики.',
+                return {'status': 'stopped', 'reason': 'На F1 не осталось подходящих непроверенных признаков для этой методики.',
                         'parent': None, 'critic_message': None, 'calls_used': ledger.used()}
+        if 'segment_ids' in job:
+            from .segment_search import segment_task
+            payload = segment_task(folder, job, job['method'], feature, job['segment_ids'], passport, catalog, parent)
+            if not payload['choices']:
+                return dict(status='stopped', reason='Нет новой группы на F1.', parent=job.get('parent'),
+                            critic_message=None, calls_used=ledger.used())
+        else:
+            import pyarrow.parquet as pq
+            column = pq.read_table(folder / 'f1.parquet', columns=[feature])[feature]
+            descriptor = next(c for c in passport['columns'] if c['name'] == feature)
+            operators, candidates = segment_options(column, descriptor)
+            payload = {'candidates': candidates, 'operators': operators, 'parent': job.get('parent'),
+                       'critic_message': parent['critic_call_id'] if parent else None}
         context = retrieve(folder, work, job['id'], job['method'], feature, job['query'], job['history'],
-                           previous_experiment=parent['experiment_id'] if parent else None)
-        import pyarrow.parquet as pq
-        column = pq.read_table(folder / 'f1.parquet', columns=[feature])[feature]
-        descriptor = next(c for c in passport['columns'] if c['name'] == feature)
-        operators, candidates = segment_options(column, descriptor)
+                           previous_experiment=parent['experiment_id'] if parent else None,
+                           links=payload.get('links', ()))
         model = DispatcherModel()
-        payload = {'candidates': candidates, 'operators': operators,
-                   'parent': job.get('parent'), 'critic_message': parent['critic_call_id'] if parent else None}
-        if parent:
+        if parent and ('choices' not in payload or parent['status'] == 'completed'):
             try:
-                followup = continuation(parent, context, policy, ledger, model)
+                followup = continuation(parent, context, policy, ledger, model, payload)
             except ValueError as exc:
                 return {'status': 'error', 'reason': str(exc), 'calls_used': ledger.used()}
             if followup.get('status') == 'stopped':
                 return followup
             payload.update(followup)
-            if 'previous_rule' in followup:
+            if 'previous_rule' in followup and 'candidates' in payload:
                 rule = followup['previous_rule']
                 payload['operators'] = [rule['op']]
                 payload['candidates'] = [value for value in candidates if value != rule['value']]
-        if not payload['candidates'] and any(
+        if 'candidates' in payload and not payload['candidates'] and any(
                 method['id'] == job['method'] and method['kind'] == 'segment' for method in catalog['methods']):
             return {'status': 'stopped', 'reason': 'Нет другого порога или категории.',
                     'critic_message': payload['critic_message'], 'parent': payload['parent'], 'calls_used': ledger.used()}

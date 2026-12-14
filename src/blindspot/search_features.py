@@ -21,13 +21,14 @@ def _categories(descriptor):
     return categories
 
 
-def segment_options(column, descriptor):
+def segment_grid(column, descriptor):
+    """Допустимые операции, значения и исходные квартили F1 до удаления повторов."""
     categories = _categories(descriptor)
     if categories is not None:
         observed = set(pc.unique(column).to_pylist())
-        return ['eq'], [value for value in categories if value in observed]
+        return ['eq'], [value for value in categories if value in observed], None
     if len(column) == column.null_count:
-        return [], []
+        return [], [], {}
     integer = descriptor['type'] == 'integer'
     interpolation = 'nearest' if integer else 'linear'
     quantiles = pc.quantile(column, q=[.25, .5, .75], interpolation=interpolation).to_pylist()
@@ -36,7 +37,11 @@ def segment_options(column, descriptor):
     # У линейно интерполированного порога может не быть ни одной равной ему строки.
     if integer or all(pc.any(pc.equal(column, value)).as_py() for value in values):
         operators.append('eq')
-    return operators, values
+    return operators, values, dict(zip(('p25', 'p50', 'p75'), quantiles, strict=True))
+
+
+def segment_options(column, descriptor):
+    return segment_grid(column, descriptor)[:2]
 
 
 def _segment_support(column, descriptor):
@@ -62,16 +67,21 @@ def _allows_mutation(descriptor, method):
             and bounds[0] <= maximum and set(method['parameters']) == {parameter})
 
 
-def starting_feature(folder, passport, catalog, method_id):
+def starting_feature(folder, passport, catalog, method_id, history=()):
     method = next((entry for entry in catalog['methods'] if entry['id'] == method_id), None)
     if method is None:
         raise ValueError('Выбранная методика отсутствует в текущей версии.')
     columns = {entry['name']: entry for entry in passport['columns']}
+    # Уточнение задаёт признак явно. Новую гипотезу начинаем на другом признаке.
+    tested = {entry['feature'] for entry in history if entry['method'] == method_id
+              and entry['partition'] == 'F1' and entry['status'] == 'completed'}
     segment = method['kind'] == 'segment'
     best_name, best_score = None, 0
     with pq.ParquetFile(folder / 'f1.parquet') as source:
         maximum = source.metadata.num_rows // 2 if segment else source.metadata.num_rows
         for name in passport['features']:
+            if name in tested:
+                continue
             descriptor = columns[name]
             if not segment and not _allows_mutation(descriptor, method):
                 continue

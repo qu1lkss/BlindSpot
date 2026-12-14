@@ -27,7 +27,7 @@ def launch(study_id, project, control_id_sha256=None, *, action="check", task=No
     volume = next(m["Name"] for m in container["Mounts"]
                   if m["Type"] == "volume" and m["Destination"] == "/var/lib/blindspot")
     job = json.loads(docker("exec", controller, "python", "-m", "blindspot.isolation", "spec", study_id))
-    if set(extra or {}) - {'method', 'feature', 'parent', 'query'}:
+    if set(extra or {}) - {'method', 'feature', 'parent', 'query', 'segment_ids', 'focus'}:
         raise ValueError('Неизвестное поле поискового задания.')
     job.update(extra or {})
     job["task_id"] = str(UUID(task)) if task else str(uuid4())
@@ -54,7 +54,8 @@ def launch(study_id, project, control_id_sha256=None, *, action="check", task=No
             "--tmpfs", f"/work:rw,nosuid,nodev,mode=0700,uid=10001,gid=10001,size={job['disk_mb']}m",
             container["Image"], "python", "-m", "blindspot.isolation", action,
         ]
-        timeout = min(job['seconds'], max(0, deadline-time())) if deadline else job['seconds']
+        seconds = job['policy']['seconds']['total'] if action == 'baseline' else job['seconds']
+        timeout = min(seconds, max(0, deadline-time())) if deadline else seconds
         if action == 'agents':
             from cloud_dispatcher import CloudRound
             from model_api import YandexAPI
@@ -76,7 +77,7 @@ def launch(study_id, project, control_id_sha256=None, *, action="check", task=No
             api = YandexAPI(job['policy']['language'], money_limit=job['policy']['money_limit'])
             bridge = CloudRound(plan, api, lambda op, body: controller_rpc(
                 'blindspot.model_budget', [op, study_id], body), job['task_id'])
-            result = relay(command, job, ends, bridge)
+            result = bridge.outcome(relay(command, job, ends, bridge))
             if result.get('decision_id'):
                 published=json.loads(docker('exec', controller, 'python', '-m', 'blindspot.search_results',
                                             study_id, result['decision_id']))

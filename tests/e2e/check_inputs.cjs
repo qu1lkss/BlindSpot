@@ -15,8 +15,8 @@ async function check(address, directory, screenshot) {
     const pageErrors = [];
     page.on("pageerror", (error) => pageErrors.push(error.message));
     const submit = page.getByRole("button", { name: "Загрузить и проверить" });
-    const success = page.getByText("Входные материалы прошли проверку.", { exact: true });
-    const failure = page.getByText("Проверка выявила ошибки. Запуск заблокирован.", { exact: true });
+    const success = page.getByRole("button", { name: "Подготовить выборки" });
+    const failure = page.locator("#issues");
     const nextPost = (suffix) => page.waitForResponse(
       (response) => response.request().method() === "POST" && new URL(response.url()).pathname.endsWith(suffix),
       { timeout: 310000 },
@@ -58,13 +58,17 @@ async function check(address, directory, screenshot) {
     assert.equal(createHeaders["if-match"], "0");
     assert.equal(validateHeaders["if-match"], String(draft.revision));
     await success.waitFor();
+    assert.equal(await page.locator("#upload").isVisible(), false);
+    assert.equal(await page.locator("#library").isVisible(), false);
+    assert.equal(await page.locator("#activity").innerText(), "");
     if (screenshot) await page.screenshot({ path: screenshot, fullPage: true });
 
+    await page.getByRole("button", { name: "Изменить файлы" }).click();
     await page.locator("#passport").setInputFiles({
       name: "passport.json", mimeType: "application/json", buffer: Buffer.from("{"),
     });
     await success.waitFor({ state: "hidden" });
-    await page.getByText("Материалы изменены.", { exact: false }).waitFor();
+    assert.equal(await page.locator("#model").evaluate(input => input.files[0].name), "model.onnx");
     const rejected = nextPost("/validate");
     await submit.click();
     const invalidResponse = await rejected;
@@ -72,7 +76,8 @@ async function check(address, directory, screenshot) {
     const invalid = await invalidResponse.json();
     assert.equal(invalid.valid, false);
     assert.notEqual(invalid.id, draft.id);
-    await failure.waitFor();
+    await page.locator("#passport-error").waitFor();
+    assert.equal(await failure.isVisible(), false);
     assert.equal(await page.locator("#passport").getAttribute("aria-invalid"), "true");
     assert.ok((await page.locator("#passport-error").innerText()).trim());
     assert.equal(await page.getByRole("button", { name: /^Запустить/ }).count(), 0);
@@ -80,6 +85,7 @@ async function check(address, directory, screenshot) {
     await page.reload();
     await page.getByRole("button", { name: "Открыть исследование " + report.id }).click();
     await success.waitFor();
+    await page.locator("#back").click();
     await page.getByRole("button", { name: "Открыть исследование " + invalid.id }).click();
     await failure.waitFor();
     assert.ok((await page.locator("#issues").innerText()).trim());
@@ -93,7 +99,9 @@ async function check(address, directory, screenshot) {
     const conflict = nextPost("/validate");
     await page.getByRole("button", { name: "Проверить материалы" }).click();
     assert.equal((await conflict).status(), 409);
-    await page.getByText("Команда отклонена. Показана текущая ревизия исследования.").waitFor();
+    await page.getByText("Исследование изменилось. Данные обновлены.").waitFor();
+    assert.equal(await page.locator("#identity").isVisible(), false);
+    await page.locator("#settings summary").click();
     assert.ok((await page.locator("#identity").innerText()).includes("ревизия " + updated.revision));
     await failure.waitFor();
     assert.deepEqual(pageErrors, []);

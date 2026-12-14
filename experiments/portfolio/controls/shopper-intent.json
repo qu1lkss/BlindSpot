@@ -1,0 +1,656 @@
+{
+  "dataset": "shopper-intent",
+  "hashes": {
+    "model.onnx": "6c4bacb011813b426379e030818a33b0f82b841eb28088caf67b7c82f5747a77",
+    "data.parquet": "c1f3707901801abb4b90d861d7afe7a2e2c420d608c1e99e07df1bbc6b952fab",
+    "passport.json": "1b0e049a903470b69ab26cac14c024d9da77bc546a43f55b07957301d35e4fba",
+    "policy.json": "34524ede7c198ad9517a9177da2211cea182438bc411f3fdc71cf8eee4042fb1",
+    "methods.json": "9b354264e848fb416226e960658fc176b2d7a1d39449f5a75bde9fd378efcd4f"
+  },
+  "strategy": "segments-v8",
+  "seed": 271831,
+  "profile": {
+    "calls": 50,
+    "f1": 25,
+    "f2": 10,
+    "money_limit": 150,
+    "max_tokens": 8192
+  },
+  "selection": "first, accept, refine_1",
+  "simulated_calls": 17,
+  "simulated_by_role": {
+    "researcher": 7,
+    "critic": 5,
+    "result_critic": 5
+  },
+  "local_actions": 42,
+  "rejected": 2,
+  "f2_opened": false,
+  "f1_sha256": "5536810b7aef83c6abfdb32351aac7b1513f1f281f4087f6902fdcac37d139dc",
+  "criterion": {
+    "method": "clopper-pearson-bonferroni-v2",
+    "metric": "accuracy",
+    "threshold": 0.05,
+    "alpha": 0.05,
+    "min_group": 50
+  },
+  "f1": [
+    {
+      "number": 1,
+      "options": 2,
+      "rule": {
+        "feature": "ExitRates",
+        "op": "le",
+        "value": 0.025
+      },
+      "selected": 950,
+      "reference": 899,
+      "effect": 0.20731690182073648
+    },
+    {
+      "number": 2,
+      "options": 1,
+      "rule": {
+        "feature": "Month",
+        "op": "eq",
+        "value": 11
+      },
+      "selected": 483,
+      "reference": 1366,
+      "effect": 0.1786161405806196
+    },
+    {
+      "number": 3,
+      "options": 2,
+      "rule": {
+        "feature": "ProductRelated_Duration",
+        "op": "ge",
+        "value": 213.5
+      },
+      "selected": 1387,
+      "reference": 462,
+      "effect": 0.20760650068508757
+    },
+    {
+      "number": 4,
+      "options": 1,
+      "rule": {
+        "args": [
+          {
+            "feature": "ExitRates",
+            "op": "le",
+            "value": 0.025
+          },
+          {
+            "feature": "ProductRelated_Duration",
+            "op": "ge",
+            "value": 213.5
+          }
+        ],
+        "op": "and"
+      },
+      "selected": 853,
+      "reference": 996,
+      "effect": 0.23002796649670187
+    },
+    {
+      "number": 5,
+      "options": 1,
+      "rule": {
+        "feature": "VisitorType",
+        "op": "eq",
+        "value": 2
+      },
+      "selected": 246,
+      "reference": 1603,
+      "effect": 0.20838722111488117
+    },
+    {
+      "number": 6,
+      "options": 1,
+      "rule": {
+        "feature": "BounceRates",
+        "op": "le",
+        "value": 0.015384615
+      },
+      "selected": 1399,
+      "reference": 450,
+      "effect": 0.204071161941069
+    },
+    {
+      "number": 7,
+      "options": 1,
+      "rule": {
+        "feature": "TrafficType",
+        "op": "eq",
+        "value": 2
+      },
+      "selected": 618,
+      "reference": 1231,
+      "effect": 0.13122306962266583
+    },
+    {
+      "number": 8,
+      "options": 12,
+      "rule": {
+        "args": [
+          {
+            "feature": "ProductRelated_Duration",
+            "op": "ge",
+            "value": 213.5
+          },
+          {
+            "feature": "VisitorType",
+            "op": "eq",
+            "value": 2
+          }
+        ],
+        "op": "and"
+      },
+      "selected": 174,
+      "reference": 1675,
+      "effect": 0.3187304855035169
+    },
+    {
+      "number": 9,
+      "options": 1,
+      "rule": {
+        "feature": "ProductRelated",
+        "op": "ge",
+        "value": 8.0
+      },
+      "selected": 1418,
+      "reference": 431,
+      "effect": 0.19234796893765616
+    },
+    {
+      "number": 10,
+      "options": 1,
+      "rule": {
+        "feature": "Weekend",
+        "op": "eq",
+        "value": 1
+      },
+      "selected": 425,
+      "reference": 1424,
+      "effect": 0.06921678783873098
+    },
+    {
+      "number": 11,
+      "options": 1,
+      "rule": {
+        "feature": "Administrative_Duration",
+        "op": "ge",
+        "value": 8.0
+      },
+      "selected": 929,
+      "reference": 920,
+      "effect": 0.13645574952028827
+    },
+    {
+      "number": 12,
+      "options": 1,
+      "rule": {
+        "args": [
+          {
+            "feature": "BounceRates",
+            "op": "le",
+            "value": 0.015384615
+          },
+          {
+            "feature": "ProductRelated_Duration",
+            "op": "ge",
+            "value": 213.5
+          }
+        ],
+        "op": "and"
+      },
+      "selected": 1133,
+      "reference": 716,
+      "effect": 0.23738455773222822
+    },
+    {
+      "number": 13,
+      "options": 1,
+      "rule": {
+        "feature": "OperatingSystems",
+        "op": "eq",
+        "value": 2
+      },
+      "selected": 970,
+      "reference": 879,
+      "effect": 0.05779060084679166
+    },
+    {
+      "number": 14,
+      "options": 6,
+      "rule": {
+        "feature": "Region",
+        "op": "eq",
+        "value": 7
+      },
+      "selected": 123,
+      "reference": 1726,
+      "effect": -0.0721014799951013
+    },
+    {
+      "number": 15,
+      "options": 1,
+      "rule": {
+        "feature": "SpecialDay",
+        "op": "le",
+        "value": 0.0
+      },
+      "selected": 1681,
+      "reference": 168,
+      "effect": 0.10820514999575093
+    },
+    {
+      "number": 16,
+      "options": 20,
+      "rule": {
+        "args": [
+          {
+            "feature": "ProductRelated",
+            "op": "ge",
+            "value": 8.0
+          },
+          {
+            "feature": "VisitorType",
+            "op": "eq",
+            "value": 1
+          }
+        ],
+        "op": "and"
+      },
+      "selected": 1235,
+      "reference": 614,
+      "effect": 0.041908768413140174
+    },
+    {
+      "number": 17,
+      "options": 3,
+      "rule": {
+        "feature": "Browser",
+        "op": "eq",
+        "value": 2
+      },
+      "selected": 1204,
+      "reference": 645,
+      "effect": -0.02248062015503871
+    },
+    {
+      "number": 18,
+      "options": 1,
+      "rule": {
+        "feature": "Informational",
+        "op": "le",
+        "value": 0.0
+      },
+      "selected": 1438,
+      "reference": 411,
+      "effect": -0.09865012571529119
+    },
+    {
+      "number": 19,
+      "options": 1,
+      "rule": {
+        "args": [
+          {
+            "feature": "ExitRates",
+            "op": "le",
+            "value": 0.025
+          },
+          {
+            "feature": "Month",
+            "op": "eq",
+            "value": 11
+          }
+        ],
+        "op": "and"
+      },
+      "selected": 269,
+      "reference": 1580,
+      "effect": 0.28589007576114067
+    },
+    {
+      "number": 20,
+      "options": 22,
+      "rule": {
+        "args": [
+          {
+            "feature": "Administrative_Duration",
+            "op": "ge",
+            "value": 8.0
+          },
+          {
+            "feature": "VisitorType",
+            "op": "eq",
+            "value": 2
+          }
+        ],
+        "op": "and"
+      },
+      "selected": 165,
+      "reference": 1684,
+      "effect": 0.13368602893543513
+    },
+    {
+      "number": 21,
+      "options": 2,
+      "rule": {
+        "feature": "ProductRelated_Duration",
+        "op": "ge",
+        "value": 615.0666667
+      },
+      "selected": 925,
+      "reference": 924,
+      "effect": 0.17933426933426933
+    },
+    {
+      "number": 22,
+      "options": 2,
+      "rule": {
+        "feature": "ExitRates",
+        "op": "le",
+        "value": 0.044444444
+      },
+      "selected": 1391,
+      "reference": 458,
+      "effect": 0.22674774517406038
+    },
+    {
+      "number": 23,
+      "options": 2,
+      "rule": {
+        "feature": "BounceRates",
+        "op": "le",
+        "value": 0.002959159
+      },
+      "selected": 925,
+      "reference": 924,
+      "effect": 0.12525096525096524
+    },
+    {
+      "number": 24,
+      "options": 2,
+      "rule": {
+        "feature": "ProductRelated",
+        "op": "ge",
+        "value": 19.0
+      },
+      "selected": 937,
+      "reference": 912,
+      "effect": 0.13941119474245922
+    },
+    {
+      "number": 25,
+      "options": 1,
+      "rule": {
+        "feature": "Administrative_Duration",
+        "op": "ge",
+        "value": 93.8
+      },
+      "selected": 463,
+      "reference": 1386,
+      "effect": 0.10040235742179582
+    }
+  ],
+  "plans_by_f1_count": {
+    "1": [
+      1
+    ],
+    "2": [
+      1,
+      2
+    ],
+    "3": [
+      3,
+      1,
+      2
+    ],
+    "4": [
+      4,
+      3,
+      1,
+      2
+    ],
+    "5": [
+      4,
+      5,
+      3,
+      1,
+      2
+    ],
+    "6": [
+      4,
+      5,
+      3,
+      1,
+      6,
+      2
+    ],
+    "7": [
+      4,
+      5,
+      3,
+      1,
+      6,
+      2,
+      7
+    ],
+    "8": [
+      8,
+      4,
+      5,
+      3,
+      1,
+      6,
+      2,
+      7
+    ],
+    "9": [
+      8,
+      4,
+      5,
+      3,
+      1,
+      6,
+      9,
+      2,
+      7
+    ],
+    "10": [
+      8,
+      4,
+      5,
+      3,
+      1,
+      6,
+      9,
+      2,
+      7,
+      10
+    ],
+    "11": [
+      8,
+      4,
+      5,
+      3,
+      1,
+      6,
+      9,
+      2,
+      11,
+      7
+    ],
+    "12": [
+      8,
+      12,
+      4,
+      5,
+      3,
+      1,
+      6,
+      9,
+      2,
+      11
+    ],
+    "13": [
+      8,
+      12,
+      4,
+      5,
+      3,
+      1,
+      6,
+      9,
+      2,
+      11
+    ],
+    "14": [
+      8,
+      12,
+      4,
+      5,
+      3,
+      1,
+      6,
+      9,
+      2,
+      11
+    ],
+    "15": [
+      8,
+      12,
+      4,
+      5,
+      3,
+      1,
+      6,
+      9,
+      2,
+      11
+    ],
+    "16": [
+      8,
+      12,
+      4,
+      5,
+      3,
+      1,
+      6,
+      9,
+      2,
+      11
+    ],
+    "17": [
+      8,
+      12,
+      4,
+      5,
+      3,
+      1,
+      6,
+      9,
+      2,
+      11
+    ],
+    "18": [
+      8,
+      12,
+      4,
+      5,
+      3,
+      1,
+      6,
+      9,
+      2,
+      11
+    ],
+    "19": [
+      8,
+      19,
+      12,
+      4,
+      5,
+      3,
+      1,
+      6,
+      9,
+      2
+    ],
+    "20": [
+      8,
+      19,
+      12,
+      4,
+      5,
+      3,
+      1,
+      6,
+      9,
+      2
+    ],
+    "21": [
+      8,
+      19,
+      12,
+      4,
+      5,
+      3,
+      1,
+      6,
+      9,
+      21
+    ],
+    "22": [
+      8,
+      19,
+      12,
+      4,
+      22,
+      5,
+      3,
+      1,
+      6,
+      9
+    ],
+    "23": [
+      8,
+      19,
+      12,
+      4,
+      22,
+      5,
+      3,
+      1,
+      6,
+      9
+    ],
+    "24": [
+      8,
+      19,
+      12,
+      4,
+      22,
+      5,
+      3,
+      1,
+      6,
+      9
+    ],
+    "25": [
+      8,
+      19,
+      12,
+      4,
+      22,
+      5,
+      3,
+      1,
+      6,
+      9
+    ]
+  }
+}

@@ -77,9 +77,10 @@ class StudyStore:
 
     def list_studies(self, owner=None):
         with self.connection() as db:
-            return [dict(r) for r in db.execute(
-                """SELECT r.id, r.created_at, r.stage, r.revision FROM research r
+            return [{k: v for k, v in dict(r).items() if v is not None} for r in db.execute(
+                """SELECT r.id, r.created_at, r.stage, r.revision, p.source_id AS repeat_of FROM research r
                    LEFT JOIN study_owner o ON o.research_id = r.id
+                   LEFT JOIN study_repeat p ON p.research_id = r.id
                    WHERE o.username IS ? ORDER BY r.created_at DESC, r.id""", (owner,)
             )]
 
@@ -97,6 +98,9 @@ class StudyStore:
             study["validation"] = json.loads(entry["report"]) if entry else None
             prep = db.execute("SELECT summary FROM preparation WHERE research_id=?", (study_id,)).fetchone()
             study["preparation"] = json.loads(prep[0]) if prep else None
+            source = db.execute("SELECT source_id FROM study_repeat WHERE research_id=?", (study_id,)).fetchone()
+            if source:
+                study["repeat_of"] = source[0]
             from .baseline import snapshot
             study["baseline"] = snapshot(db,study_id)
             from .search_results import snapshot as search_snapshot
@@ -105,20 +109,36 @@ class StudyStore:
             study["search_job"] = latest(db, study_id)
             from .model_budget import totals
             study["model_budget"] = totals(db, study_id)
-            from .candidates import ranked
+            from .candidates import for_plan
+            from .confirmation import reassess, view as confirmation_view
+            study["confirmation"] = confirmation_view(db, study_id)
             policy_file = self.versions / study_id / 'inputs/policy.json'
             if study['preparation'] is not None:
                 policy = json.loads(policy_file.read_text(encoding='utf-8-sig'))
-                study['candidates'] = [r['experiment_id'] for r in ranked(study['search'], policy['max_candidates'])]
+                from .versions import can_repeat
+                study['can_repeat'] = can_repeat(db, study, policy)
+                study['confirmation_limit'] = min(policy['max_candidates'], policy['confirmation_experiments'])
+                if study['confirmation'] is not None:
+                    study['candidates'] = [item['id'] for item in study['confirmation']['plan']['candidates']]
+                else:
+                    selected = for_plan(db, policy_file.parent.parent, study_id, study['search'], policy)
+                    study['candidates'] = [r['experiment_id'] for r in selected]
                 uri = (policy.get('language') or {}).get('model_uri')
                 if uri:
-                    study['agent_model'] = {'model': uri.split('/', 3)[-1], 'money_limit': policy['money_limit']}
-            from .confirmation import view as confirmation_view
-            study["confirmation"] = confirmation_view(db, study_id)
-            return study
+                    study['agent_model'] = {'model': uri.split('/', 3)[-1], 'money_limit': policy['money_limit'],
+                                            'max_calls': policy['language'].get('max_calls', 40)}
+        if study["stage"] == "итоги" and study["confirmation"]:
+            review = reassess(study["confirmation"])
+            if review:
+                study["confirmation"]["reassessment"] = review
+        return study
 
     @staticmethod
     def previous(db, scope, key, request):
+        # Ключ команды и ревизию читаем из одного снимка. Иначе между
+        # двумя SELECT другой запрос может успеть опубликовать эту команду.
+        if not db.in_transaction:
+            db.execute("BEGIN")
         entry = db.execute("SELECT request,response FROM command WHERE scope=? AND key=?",
                            (scope, key)).fetchone()
         if entry is None:

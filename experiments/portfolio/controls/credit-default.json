@@ -1,0 +1,654 @@
+{
+  "dataset": "credit-default",
+  "hashes": {
+    "model.onnx": "9ec0aa23bdfdcd679f5da36e29204bf9da78f7470a24765c832331f36828edab",
+    "data.parquet": "63cc370bb5c316ce2e82fcf4a6efcb6f247ca45b1f73fee82621cccf720ce8b7",
+    "passport.json": "db24e409b55dfd1d52b76251b0d604c769cd39ab326884ad3193240f39beef57",
+    "policy.json": "34524ede7c198ad9517a9177da2211cea182438bc411f3fdc71cf8eee4042fb1",
+    "methods.json": "9b354264e848fb416226e960658fc176b2d7a1d39449f5a75bde9fd378efcd4f"
+  },
+  "strategy": "segments-v8",
+  "seed": 271831,
+  "profile": {
+    "calls": 50,
+    "f1": 25,
+    "f2": 10,
+    "money_limit": 150,
+    "max_tokens": 8192
+  },
+  "selection": "first, accept, refine_1",
+  "simulated_calls": 11,
+  "simulated_by_role": {
+    "researcher": 11
+  },
+  "local_actions": 41,
+  "rejected": 1,
+  "f2_opened": false,
+  "f1_sha256": "2a578acd9faebe27619ec815190948a86681348192446e83642882311ed23246",
+  "criterion": {
+    "method": "clopper-pearson-bonferroni-v2",
+    "metric": "accuracy",
+    "threshold": 0.05,
+    "alpha": 0.05,
+    "min_group": 50
+  },
+  "f1": [
+    {
+      "number": 1,
+      "options": 1,
+      "rule": {
+        "feature": "PAY_0",
+        "op": "eq",
+        "value": 1
+      },
+      "selected": 524,
+      "reference": 3976,
+      "effect": 0.17180564301841583
+    },
+    {
+      "number": 2,
+      "options": 1,
+      "rule": {
+        "feature": "PAY_AMT1",
+        "op": "le",
+        "value": 1000.0
+      },
+      "selected": 1165,
+      "reference": 3335,
+      "effect": 0.12444164184002415
+    },
+    {
+      "number": 3,
+      "options": 1,
+      "rule": {
+        "feature": "PAY_2",
+        "op": "eq",
+        "value": 2
+      },
+      "selected": 560,
+      "reference": 3940,
+      "effect": 0.14723531544597535
+    },
+    {
+      "number": 4,
+      "options": 1,
+      "rule": {
+        "args": [
+          {
+            "feature": "PAY_0",
+            "op": "eq",
+            "value": 1
+          },
+          {
+            "feature": "PAY_2",
+            "op": "eq",
+            "value": 2
+          }
+        ],
+        "op": "and"
+      },
+      "selected": 239,
+      "reference": 4261,
+      "effect": 0.22460596693372503
+    },
+    {
+      "number": 5,
+      "options": 2,
+      "rule": {
+        "feature": "LIMIT_BAL",
+        "op": "le",
+        "value": 50000.0
+      },
+      "selected": 1156,
+      "reference": 3344,
+      "effect": 0.0919986837966259
+    },
+    {
+      "number": 6,
+      "options": 2,
+      "rule": {
+        "feature": "PAY_AMT5",
+        "op": "le",
+        "value": 1500.0
+      },
+      "selected": 2251,
+      "reference": 2249,
+      "effect": 0.07628762000743106
+    },
+    {
+      "number": 7,
+      "options": 1,
+      "rule": {
+        "feature": "PAY_3",
+        "op": "eq",
+        "value": 2
+      },
+      "selected": 553,
+      "reference": 3947,
+      "effect": 0.11427087022395754
+    },
+    {
+      "number": 8,
+      "options": 23,
+      "rule": {
+        "args": [
+          {
+            "feature": "PAY_0",
+            "op": "eq",
+            "value": 1
+          },
+          {
+            "feature": "PAY_AMT1",
+            "op": "le",
+            "value": 1000.0
+          }
+        ],
+        "op": "and"
+      },
+      "selected": 388,
+      "reference": 4112,
+      "effect": 0.1707524369208553
+    },
+    {
+      "number": 9,
+      "options": 1,
+      "rule": {
+        "feature": "PAY_AMT4",
+        "op": "le",
+        "value": 1500.0
+      },
+      "selected": 2294,
+      "reference": 2206,
+      "effect": 0.07846240063360521
+    },
+    {
+      "number": 10,
+      "options": 1,
+      "rule": {
+        "feature": "EDUCATION",
+        "op": "eq",
+        "value": 2
+      },
+      "selected": 2094,
+      "reference": 2406,
+      "effect": 0.0076146786805669775
+    },
+    {
+      "number": 11,
+      "options": 2,
+      "rule": {
+        "feature": "PAY_AMT2",
+        "op": "le",
+        "value": 2010.0
+      },
+      "selected": 2256,
+      "reference": 2244,
+      "effect": 0.0781706299541094
+    },
+    {
+      "number": 12,
+      "options": 1,
+      "rule": {
+        "args": [
+          {
+            "feature": "PAY_2",
+            "op": "eq",
+            "value": 2
+          },
+          {
+            "feature": "PAY_AMT1",
+            "op": "le",
+            "value": 1000.0
+          }
+        ],
+        "op": "and"
+      },
+      "selected": 335,
+      "reference": 4165,
+      "effect": 0.15445700668327034
+    },
+    {
+      "number": 13,
+      "options": 1,
+      "rule": {
+        "feature": "PAY_5",
+        "op": "eq",
+        "value": 2
+      },
+      "selected": 390,
+      "reference": 4110,
+      "effect": 0.1240501590866554
+    },
+    {
+      "number": 14,
+      "options": 1,
+      "rule": {
+        "feature": "BILL_AMT2",
+        "op": "ge",
+        "value": 62804.0
+      },
+      "selected": 1126,
+      "reference": 3374,
+      "effect": -0.04344264625213601
+    },
+    {
+      "number": 15,
+      "options": 1,
+      "rule": {
+        "feature": "PAY_4",
+        "op": "eq",
+        "value": 2
+      },
+      "selected": 454,
+      "reference": 4046,
+      "effect": 0.10998190413765929
+    },
+    {
+      "number": 16,
+      "options": 23,
+      "rule": {
+        "args": [
+          {
+            "feature": "PAY_2",
+            "op": "eq",
+            "value": 2
+          },
+          {
+            "feature": "PAY_5",
+            "op": "eq",
+            "value": 2
+          }
+        ],
+        "op": "and"
+      },
+      "selected": 191,
+      "reference": 4309,
+      "effect": 0.1219242812134349
+    },
+    {
+      "number": 17,
+      "options": 2,
+      "rule": {
+        "feature": "PAY_AMT3",
+        "op": "le",
+        "value": 400.0
+      },
+      "selected": 1126,
+      "reference": 3374,
+      "effect": 0.08685054765256406
+    },
+    {
+      "number": 18,
+      "options": 4,
+      "rule": {
+        "feature": "PAY_6",
+        "op": "eq",
+        "value": 0
+      },
+      "selected": 2470,
+      "reference": 2030,
+      "effect": -0.05458207853852137
+    },
+    {
+      "number": 19,
+      "options": 1,
+      "rule": {
+        "feature": "PAY_AMT6",
+        "op": "le",
+        "value": 1500.0
+      },
+      "selected": 2273,
+      "reference": 2227,
+      "effect": 0.07284474762893745
+    },
+    {
+      "number": 20,
+      "options": 1,
+      "rule": {
+        "args": [
+          {
+            "feature": "PAY_5",
+            "op": "eq",
+            "value": 2
+          },
+          {
+            "feature": "PAY_AMT1",
+            "op": "le",
+            "value": 1000.0
+          }
+        ],
+        "op": "and"
+      },
+      "selected": 134,
+      "reference": 4366,
+      "effect": 0.2258018200340488
+    },
+    {
+      "number": 21,
+      "options": 2,
+      "rule": {
+        "feature": "MARRIAGE",
+        "op": "eq",
+        "value": 2
+      },
+      "selected": 2377,
+      "reference": 2123,
+      "effect": 0.013011726644751254
+    },
+    {
+      "number": 22,
+      "options": 2,
+      "rule": {
+        "feature": "SEX",
+        "op": "eq",
+        "value": 2
+      },
+      "selected": 2669,
+      "reference": 1831,
+      "effect": -0.011906430589782357
+    },
+    {
+      "number": 23,
+      "options": 1,
+      "rule": {
+        "feature": "BILL_AMT5",
+        "op": "le",
+        "value": 1735.0
+      },
+      "selected": 1126,
+      "reference": 3374,
+      "effect": 0.06316087603352771
+    },
+    {
+      "number": 24,
+      "options": 22,
+      "rule": {
+        "args": [
+          {
+            "feature": "PAY_0",
+            "op": "eq",
+            "value": 1
+          },
+          {
+            "feature": "PAY_3",
+            "op": "eq",
+            "value": 2
+          }
+        ],
+        "op": "and"
+      },
+      "selected": 136,
+      "reference": 4364,
+      "effect": 0.2881463309430097
+    },
+    {
+      "number": 25,
+      "options": 3,
+      "rule": {
+        "feature": "BILL_AMT4",
+        "op": "le",
+        "value": 2379.0
+      },
+      "selected": 1126,
+      "reference": 3374,
+      "effect": 0.05842294170972051
+    }
+  ],
+  "plans_by_f1_count": {
+    "1": [
+      1
+    ],
+    "2": [
+      1,
+      2
+    ],
+    "3": [
+      1,
+      3,
+      2
+    ],
+    "4": [
+      4,
+      1,
+      3,
+      2
+    ],
+    "5": [
+      4,
+      1,
+      3,
+      2,
+      5
+    ],
+    "6": [
+      4,
+      1,
+      3,
+      2,
+      5,
+      6
+    ],
+    "7": [
+      4,
+      1,
+      3,
+      2,
+      7,
+      5,
+      6
+    ],
+    "8": [
+      4,
+      1,
+      8,
+      3,
+      2,
+      7,
+      5,
+      6
+    ],
+    "9": [
+      4,
+      1,
+      8,
+      3,
+      2,
+      7,
+      5,
+      9,
+      6
+    ],
+    "10": [
+      4,
+      1,
+      8,
+      3,
+      2,
+      7,
+      5,
+      9,
+      6,
+      10
+    ],
+    "11": [
+      4,
+      1,
+      8,
+      3,
+      2,
+      7,
+      5,
+      9,
+      11,
+      6
+    ],
+    "12": [
+      4,
+      1,
+      12,
+      3,
+      2,
+      7,
+      5,
+      9,
+      11,
+      6
+    ],
+    "13": [
+      4,
+      1,
+      12,
+      3,
+      2,
+      13,
+      7,
+      5,
+      9,
+      11
+    ],
+    "14": [
+      4,
+      1,
+      12,
+      3,
+      2,
+      13,
+      7,
+      5,
+      9,
+      11
+    ],
+    "15": [
+      4,
+      1,
+      12,
+      3,
+      2,
+      13,
+      7,
+      15,
+      5,
+      9
+    ],
+    "16": [
+      4,
+      1,
+      12,
+      3,
+      2,
+      13,
+      7,
+      15,
+      5,
+      9
+    ],
+    "17": [
+      4,
+      1,
+      12,
+      3,
+      2,
+      13,
+      7,
+      15,
+      5,
+      17
+    ],
+    "18": [
+      4,
+      1,
+      12,
+      3,
+      2,
+      13,
+      7,
+      15,
+      5,
+      17
+    ],
+    "19": [
+      4,
+      1,
+      12,
+      3,
+      2,
+      13,
+      7,
+      15,
+      5,
+      17
+    ],
+    "20": [
+      20,
+      4,
+      1,
+      12,
+      3,
+      2,
+      13,
+      7,
+      15,
+      5
+    ],
+    "21": [
+      20,
+      4,
+      1,
+      12,
+      3,
+      2,
+      13,
+      7,
+      15,
+      5
+    ],
+    "22": [
+      20,
+      4,
+      1,
+      12,
+      3,
+      2,
+      13,
+      7,
+      15,
+      5
+    ],
+    "23": [
+      20,
+      4,
+      1,
+      12,
+      3,
+      2,
+      13,
+      7,
+      15,
+      5
+    ],
+    "24": [
+      24,
+      20,
+      4,
+      1,
+      12,
+      3,
+      2,
+      13,
+      7,
+      15
+    ],
+    "25": [
+      24,
+      20,
+      4,
+      1,
+      12,
+      3,
+      2,
+      13,
+      7,
+      15
+    ]
+  }
+}

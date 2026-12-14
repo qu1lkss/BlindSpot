@@ -1,0 +1,63 @@
+{
+  "rows": {
+    "train": 11201,
+    "validation": 2800,
+    "test": 4667
+  },
+  "ids_sha256": {
+    "train": "ac319943881fbe5f8e7b396ea50c798e637d2f76f92d842249be51c03662b934",
+    "validation": "baebd1cd23cd6c9a2a5b61ce098f541c2ee71cc05f0a43382b5fcfc979e9d997",
+    "test": "d2b2bea16876cd82e7ddb67104d5e5d9eab4db9d443469841fdddb5c8c667598"
+  },
+  "eligible": 5599,
+  "duplicate_feature_rows_in_train": 0,
+  "past_blindspot_overlap": 0,
+  "previous": {
+    "220e0a5": {
+      "rows": 8401,
+      "data_sha256": "9873aa28f768b77c2680eaea49e567988c7df3a06d9b21bc8dd612a8c8c14631",
+      "model_sha256": "740d3cf007b851a030bc12fb3fcdc7668a63a3cc15f7997edeaaf0e06112597e",
+      "overlap_new_test": 0
+    },
+    "a744cff": {
+      "rows": 4667,
+      "data_sha256": "15953689f056a0a8c546fb4c24b637b8f4e009353281b58f70546c78b4795efe",
+      "model_sha256": "be842d825ac892ce4eaccbd2fa4910315a257d2daf7f2ebae3e2c9bea8ebfc2e",
+      "overlap_new_test": 0
+    },
+    "previous": {
+      "rows": 4667,
+      "data_sha256": "2b57a690b61712f25a3bc6ea494e62bf5e8c37ccec54c6cc4bed9d80b320fb76",
+      "model_sha256": "837354d23b322872c3967978cf4cc1fc65bd9ba0c8062680f755f841f4764d8b",
+      "overlap_new_test": 0
+    }
+  },
+  "split_seed": 271828,
+  "estimator_seed": 42,
+  "blindspot_seed": 271831,
+  "validation": {
+    "correct": 2685,
+    "accuracy": 0.9589285714285715,
+    "macro_f1": 0.9585494604714996
+  },
+  "final_fit_rows": 14001,
+  "estimator": "MLPClassifier",
+  "epochs": {
+    "validation": 128,
+    "final": 107
+  },
+  "source_sha256": "3b5f07a334697b6cace4fbae22940393a18fee596e73f68d97ce5973d52dc60f",
+  "code": {
+    "train.py": "00bb8dd49687bb617a053412cf05e9408d14c4426b7bcb1c6c5a477180322406",
+    "dataset.py": "45dceea34b82f37df63df3a5c8f410411f217ffbbb6c9ecb45961e522f6b9bed",
+    "export.py": "e2a87682f37a917bcbdc66f2ae886dd02ddd5b3040fc8240ad2dae5a0662c55a",
+    "retrain.py": "dd5e094472c4cb62d3fcb2ccbbaebd96455865794b63e1e6134450bcf97c50cd"
+  },
+  "bundle_sha256": {
+    "data.parquet": "8ee3b3575245d11ec950a05257934ae91c97d75d4bc4e2dc1836fe1d3bcab9d0",
+    "methods.json": "9b354264e848fb416226e960658fc176b2d7a1d39449f5a75bde9fd378efcd4f",
+    "model.onnx": "34cd4001dc91929fc9bd084457e24e4eea81b12f249b9da7da4e0f0c87986c04",
+    "passport.json": "e5e08f172f042de008840dfe8c2c32c17a0de5636484ddba6b96d215b893a254",
+    "policy.json": "34524ede7c198ad9517a9177da2211cea182438bc411f3fdc71cf8eee4042fb1"
+  }
+}

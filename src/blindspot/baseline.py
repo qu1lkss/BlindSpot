@@ -3,7 +3,7 @@ import json
 from time import time
 from uuid import uuid4
 
-from .storage import StudyError, digest
+from .storage import StudyError, StudyStore, digest
 from .versions import input_records, verified
 
 
@@ -46,39 +46,66 @@ def start(store, study, revision, key):
         root = store.versions / study
         verified(root, input_records(db,study))
         policy = json.loads((root/"inputs/policy.json").read_text(encoding="utf-8-sig"))
-        used = db.execute("SELECT COUNT(*) FROM experiment WHERE research_id=?", (study,)).fetchone()[0]
-        if used >= min(policy["search_experiments"], policy["max_experiments"]):
-            raise StudyError(409,"budget","Бюджет опытов исчерпан.")
-        task = str(uuid4())
-        now = time()
-        deadline = now + min(policy["seconds"][k] for k in ("baseline","total"))
-        db.execute("INSERT INTO experiment(research_id,id,kind,status,started,deadline,seed) VALUES (?,?,'baseline','очередь',?,?,?)",
-                   (study,task,now,deadline,policy["seed"]))
-        db.execute("UPDATE research SET stage='базовый расчёт', revision=revision+1 WHERE id=?", (study,))
-        result = {**store.row(db,study), "operation_id":task}
+        result = enqueue(db, study, policy)
         store.remember(db,scope,key,str(revision),result)
         return result
 
 
+def enqueue(db, study, policy):
+    """Поставить базовый расчёт в очередь в транзакции вызывающей команды."""
+    used = db.execute("SELECT COUNT(*) FROM experiment WHERE research_id=?", (study,)).fetchone()[0]
+    if used >= min(policy["search_experiments"], policy["max_experiments"]):
+        raise StudyError(409, "budget", "Бюджет опытов исчерпан.")
+    task = str(uuid4())
+    now = time()
+    # Поле deadline обязательно в старых БД. Рабочий срок назначает claim.
+    deadline = now + policy["seconds"]["total"]
+    db.execute("INSERT INTO experiment(research_id,id,kind,status,started,deadline,seed) VALUES (?,?,'baseline','очередь',?,?,?)",
+               (study, task, now, deadline, policy["seed"]))
+    db.execute("UPDATE research SET stage='базовый расчёт', revision=revision+1 WHERE id=?", (study,))
+    return {**StudyStore.row(db, study), "operation_id": task}
+
+
 def fail(db, study, task, reason):
-    changed = db.execute("UPDATE experiment SET status='ошибка',reason=?,finished=? WHERE research_id=? AND id=? AND status IN ('очередь','выполняется')",
+    changed = db.execute("""UPDATE experiment SET status='ошибка',reason=?,
+                          finished=CASE WHEN status='очередь' THEN started ELSE MIN(?,deadline) END
+                          WHERE research_id=? AND id=? AND kind='baseline' AND status IN ('очередь','выполняется')""",
                          (reason,time(),study,task)).rowcount
     if changed:
         db.execute("UPDATE research SET stage='отказ',revision=revision+1 WHERE id=?", (study,))
 
 
 def expire(db):
-    for row in db.execute("SELECT research_id,id FROM experiment WHERE status IN ('очередь','выполняется') AND deadline<=?", (time(),)).fetchall():
+    for row in db.execute("""SELECT research_id,id FROM experiment
+                             WHERE kind='baseline' AND status='выполняется' AND deadline<=?""", (time(),)).fetchall():
         fail(db, *row, "Истёк срок базового расчёта.")
 
 
 def claim(store):
     with store.connection(write=True) as db:
         expire(db)
-        job = db.execute("SELECT research_id,id,deadline FROM experiment WHERE status='очередь' ORDER BY started LIMIT 1").fetchone()
+        job = db.execute("""SELECT research_id,id FROM experiment
+                            WHERE kind='baseline' AND status='очередь' ORDER BY rowid LIMIT 1""").fetchone()
         if job:
-            db.execute("UPDATE experiment SET status='выполняется' WHERE research_id=? AND id=?", (job[0],job[1]))
-            return dict(job)
+            # Очередь может пережить перезапуск и содержать старые задания с лимитом 300 с.
+            root = store.versions / job['research_id']
+            try:
+                policy_file = root / 'inputs/policy.json'
+                row = db.execute("""SELECT sha256 FROM artifact WHERE research_id=? AND kind='input'
+                                    AND path='inputs/policy.json' AND ready=1""", (job['research_id'],)).fetchone()
+                if not row or digest(policy_file) != row[0]:
+                    raise ValueError
+                total = json.loads(policy_file.read_text(encoding='utf-8-sig'))['seconds']['total']
+                if type(total) is not int or not 0 < total <= 3600:
+                    raise ValueError
+            except (ValueError, OSError, KeyError, TypeError):
+                fail(db, job[0], job[1], "Не удалось проверить регламент базового расчёта.")
+                return None
+            start = time()
+            deadline = start + total
+            db.execute("""UPDATE experiment SET status='выполняется',started=?,deadline=?
+                          WHERE research_id=? AND id=?""", (start,deadline,job[0],job[1]))
+            return {**dict(job), 'deadline':deadline}
 
 
 def publish(store, study, task, report):

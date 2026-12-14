@@ -1,0 +1,208 @@
+{
+  "mode": "retrospective",
+  "plans_sha256": "174308fd971664054b6d5b0bae8b10fc88f2c7f1a27b78c76fc70e5103ad3c7d",
+  "agent_run": {
+    "calls": 50,
+    "roles": {
+      "researcher": 19,
+      "critic": 19,
+      "result_critic": 12
+    },
+    "cost_rub": 49.9861,
+    "model": "qwen3.6-35b-a3b",
+    "proposals": {
+      "completed": 18,
+      "rejected": 1
+    },
+    "call_window_seconds": 675.407,
+    "previous_plan_sha256": "b9ea8acbb373ae6f8d959e32657dba1447ae49d9285421ae57ed078365637c11",
+    "followups": [
+      {
+        "previous": {
+          "feature": "BILL_AMT4",
+          "op": "le",
+          "value": 2404
+        },
+        "previous_effect": 0.06078348587727067,
+        "revised": {
+          "feature": "BILL_AMT4",
+          "op": "le",
+          "value": 53769.0
+        },
+        "revised_effect": 0.04918518518518522
+      },
+      {
+        "previous": {
+          "feature": "PAY_AMT2",
+          "op": "le",
+          "value": 1000
+        },
+        "previous_effect": 0.08706011245505896,
+        "revised": {
+          "feature": "PAY_AMT2",
+          "op": "le",
+          "value": 2050.0
+        },
+        "revised_effect": 0.07450352088958434
+      },
+      {
+        "previous": {
+          "feature": "PAY_AMT3",
+          "op": "le",
+          "value": 401
+        },
+        "previous_effect": 0.10697834553439156,
+        "revised": {
+          "feature": "PAY_AMT3",
+          "op": "le",
+          "value": 4500.0
+        },
+        "revised_effect": 0.0786438919903526
+      },
+      {
+        "previous": {
+          "feature": "PAY_AMT5",
+          "op": "le",
+          "value": 316
+        },
+        "previous_effect": 0.0860373440003952,
+        "revised": {
+          "feature": "PAY_AMT5",
+          "op": "le",
+          "value": 1500.0
+        },
+        "revised_effect": 0.08863651223488378
+      },
+      {
+        "previous": {
+          "feature": "PAY_AMT6",
+          "op": "le",
+          "value": 150
+        },
+        "previous_effect": null,
+        "revised": {
+          "feature": "PAY_AMT6",
+          "op": "ge",
+          "value": 1500.0
+        },
+        "revised_effect": -0.0866204661868798
+      }
+    ]
+  },
+  "data_sha256": "5e3eadc60aa5808e60ab465417ed4d67f666d0557cda01c886644461dfbbff67",
+  "f2_rows": 3000,
+  "f2_correct": 2465,
+  "results": {
+    "agents": {
+      "features": 14,
+      "passed_at_f1_positions": [
+        12,
+        10
+      ],
+      "passed": 2,
+      "rules": [
+        [
+          "PAY_AMT1",
+          "le",
+          1000.0
+        ],
+        [
+          "PAY_AMT3",
+          "le",
+          401.0
+        ]
+      ],
+      "covered": 1104,
+      "errors_inside": 296
+    },
+    "median": {
+      "features": 18,
+      "passed_at_f1_positions": [
+        8,
+        9
+      ],
+      "passed": 2,
+      "rules": [
+        [
+          "PAY_AMT3",
+          "le",
+          1884.0
+        ],
+        [
+          "PAY_AMT1",
+          "le",
+          2255.0
+        ]
+      ],
+      "covered": 1965,
+      "errors_inside": 431
+    },
+    "lower": {
+      "features": 18,
+      "passed_at_f1_positions": [
+        9,
+        8
+      ],
+      "passed": 2,
+      "rules": [
+        [
+          "PAY_AMT1",
+          "le",
+          1000.0
+        ],
+        [
+          "PAY_AMT3",
+          "le",
+          401.0
+        ]
+      ],
+      "covered": 1104,
+      "errors_inside": 296
+    },
+    "upper": {
+      "features": 18,
+      "passed_at_f1_positions": [],
+      "passed": 0,
+      "rules": [],
+      "covered": 0,
+      "errors_inside": 0
+    },
+    "random42": {
+      "features": 9,
+      "passed_at_f1_positions": [
+        9,
+        16
+      ],
+      "passed": 2,
+      "rules": [
+        [
+          "PAY_2",
+          "eq",
+          2
+        ],
+        [
+          "PAY_AMT1",
+          "le",
+          1000.0
+        ]
+      ],
+      "covered": 961,
+      "errors_inside": 269
+    }
+  },
+  "random": {
+    "plans": 10000,
+    "hits": {
+      "0": 2156,
+      "1": 3811,
+      "2": 2801,
+      "3": 1039,
+      "4": 183,
+      "5": 10
+    },
+    "mean": 1.3312,
+    "fewer": 5967,
+    "same": 2801,
+    "more": 1232
+  }
+}

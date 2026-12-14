@@ -1,0 +1,59 @@
+{
+  "rows": {
+    "train": 7398,
+    "validation": 1850,
+    "test": 3082
+  },
+  "ids_sha256": {
+    "train": "6ddb71a655ce7df54f40ccf24e39183fb55cf6a978a917f3ac8c9ab1e30695f0",
+    "validation": "61c90cff49ae138037a16e038089ab3126aaacf198b7f25b05067c63018e6faf",
+    "test": "7011fee0d758c019d2faeba1957d04d239bc61a6c8113b743058cd40b21d9088"
+  },
+  "eligible": 3584,
+  "duplicate_feature_rows_in_train": 201,
+  "past_blindspot_overlap": 0,
+  "previous": {
+    "5f5ed32": {
+      "rows": 5549,
+      "data_sha256": "08957706b65e8b91ec1f5f5e30474ab051894152d9ea7f68850c22a6cfe57aff",
+      "model_sha256": "543cae532e82c3c40c344514be02b8b95ec34b429fb773e42f71b53d6592ef50",
+      "overlap_new_test": 0
+    },
+    "d28d978": {
+      "rows": 3082,
+      "data_sha256": "421055d5f2d45f8536361407702ece81e7493bba25d364f93241adf5a2e2b766",
+      "model_sha256": "6af57a7b25bbe58f03b94b601aed32f129a0987d4b63d6c68e380132cfac6063",
+      "overlap_new_test": 0
+    },
+    "previous": {
+      "rows": 3082,
+      "data_sha256": "2c8917b2590265ddf0b9c09ca37fef40a7265d6dc3aa283c2e6eb39a1cafb165",
+      "model_sha256": "19fe8a89d28bc7418f47d49fbd5ab595c3e6a2c638c121eae93a80ed6721a41a",
+      "overlap_new_test": 0
+    }
+  },
+  "split_seed": 271828,
+  "estimator_seed": 42,
+  "blindspot_seed": 271831,
+  "validation": {
+    "correct": 1465,
+    "accuracy": 0.7918918918918919,
+    "macro_f1": 0.6420298428248407
+  },
+  "final_fit_rows": 9248,
+  "estimator": "RandomForestClassifier",
+  "source_sha256": "2972e6184d3ad7beaaa831d9fc2b059dc3ee29df69d1ec593c466a5cd8485d14",
+  "code": {
+    "train.py": "4eb3b826c7561c3a740a53d15afbf1126dee7411ee540e718b59300bb5239e3e",
+    "dataset.py": "d804b4de10d8ea45770e5d7f7501bad4ae0a19f993513b276edb96eab3fb58b6",
+    "export.py": "e2a87682f37a917bcbdc66f2ae886dd02ddd5b3040fc8240ad2dae5a0662c55a",
+    "retrain.py": "dd5e094472c4cb62d3fcb2ccbbaebd96455865794b63e1e6134450bcf97c50cd"
+  },
+  "bundle_sha256": {
+    "data.parquet": "c1f3707901801abb4b90d861d7afe7a2e2c420d608c1e99e07df1bbc6b952fab",
+    "methods.json": "9b354264e848fb416226e960658fc176b2d7a1d39449f5a75bde9fd378efcd4f",
+    "model.onnx": "6c4bacb011813b426379e030818a33b0f82b841eb28088caf67b7c82f5747a77",
+    "passport.json": "1b0e049a903470b69ab26cac14c024d9da77bc546a43f55b07957301d35e4fba",
+    "policy.json": "34524ede7c198ad9517a9177da2211cea182438bc411f3fdc71cf8eee4042fb1"
+  }
+}

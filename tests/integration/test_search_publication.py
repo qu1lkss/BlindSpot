@@ -1,3 +1,5 @@
+from contextlib import closing
+import io
 import json
 from pathlib import Path
 import shutil
@@ -5,6 +7,7 @@ import sqlite3
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 from blindspot.storage import StudyStore, digest
 from blindspot.versions import prepare_version
 from blindspot import baseline
@@ -38,7 +41,7 @@ class SearchPublicationTest(unittest.TestCase):
             result=execute(work,proposal,critique,context,json.loads((folder/'passport.json').read_text()),
                            json.loads((folder/'methods.json').read_text()),deadline=time.time()+30,max_experiments=3,
                            baseline_used=1,seed=42,experimenter=lambda spec:compute_experiment(folder,work,spec))
-            with sqlite3.connect(work/'search.sqlite3') as db:
+            with closing(sqlite3.connect(work/'search.sqlite3')) as db, db:
                 changed = {**result, 'parameters': {**result['parameters'], 'seed': 43}}
                 db.execute('UPDATE admission SET record=? WHERE id=?',
                            (json.dumps(changed), result['decision_id']))
@@ -54,6 +57,15 @@ class SearchPublicationTest(unittest.TestCase):
             history=completed_history(store,study)
             self.assertEqual(len(history),2)
             self.assertEqual(history[-1]['method'],'segment')
+            from blindspot.cloud_context import prepare as prepare_context
+            fresh = prepare_context(store, study, {'method': 'segment'})
+            self.assertNotEqual(fresh['feature'], 'x0')
+            self.assertIsNone(fresh['payload']['parent'])
+            self.assertIn('passport:' + fresh['feature'], fresh['sources'])
+            self.assertNotIn('passport:x0', fresh['sources'])
+            same = prepare_context(store, study, {'method': 'segment', 'parent': first['decision_id']})
+            self.assertEqual(same['feature'], 'x0')
+            self.assertEqual(same['review']['parent'], first['decision_id'])
             with store.connection() as db:
                 record=db.execute("SELECT path FROM artifact WHERE research_id=? AND id=?",(study,result['experiment_id'])).fetchone()
             self.assertTrue((root/record[0]).is_file())
@@ -62,6 +74,8 @@ class SearchPublicationTest(unittest.TestCase):
             from blindspot.storage import StudyError
             final = store.detail(study)
             frozen = freeze(store, study, final['revision'], 'freeze')
+            self.assertEqual(frozen['plan']['method'], 'clopper-pearson-bonferroni-v2')
+            self.assertEqual(frozen['plan']['signal_tests']['segment'], 'fisher')
             self.assertEqual(frozen['plan']['m'], 1)
             self.assertIsNone(frozen['opened'])
             self.assertEqual(freeze(store, study, final['revision'], 'freeze'), frozen)
@@ -69,6 +83,8 @@ class SearchPublicationTest(unittest.TestCase):
             confirmed = confirm(store, study, confirm_revision, 'confirm')
             self.assertIsNotNone(confirmed['opened'])
             self.assertEqual(confirmed['sha256'], frozen['sha256'])
+            self.assertNotIn('reassessment',store.detail(study)['confirmation'])
+            self.assertEqual(confirmed['results'][0]['signal_test'],'fisher')
             self.assertEqual(confirmed['results'][0]['measurements']['rows'], 400)
             self.assertEqual(confirm(store, study, confirm_revision, 'confirm'), confirmed)
             with self.assertRaises(StudyError):
@@ -80,6 +96,7 @@ class SearchPublicationTest(unittest.TestCase):
             self.assertIn('x0 ≤', html)
             self.assertIn('Вне сегмента', html)
             self.assertIn('Нижняя граница', html)
+            self.assertIn('Клоппера', html)
             self.assertIn(frozen['sha256'], html)
             self.assertIn(result['experiment_id'], html)
             self.assertIn(confirmed['results'][0]['spec']['experiment_id'], html)
@@ -100,3 +117,31 @@ class SearchPublicationTest(unittest.TestCase):
                     bad.writestr(name, b'broken' if name == 'o2.json' else original.read(name))
             with self.assertRaisesRegex(ValueError, 'Контрольная сумма'):
                 replay(corrupt, replay_dir, result['experiment_id'])
+
+            # Старый план доступен для сравнения без перезапуска и перезаписи журнала.
+            import hashlib
+            from blindspot.knowledge import _json
+            from blindspot.exports import journal
+            plan = dict(frozen['plan'], method='hoeffding-bonferroni')
+            del plan['signal_tests']
+            raw = _json(plan)
+            sha = hashlib.sha256(raw.encode()).hexdigest()
+            original = dict(confirmed['results'][0], status='не подтверждено', lower=-.12)
+            with store.connection(write=True) as db:
+                db.execute('UPDATE confirmation SET plan=?,sha256=?,results=? WHERE research_id=?',
+                           (raw,sha,_json([original]),study))
+            with patch('blindspot.experiment_compute.compute_experiment',side_effect=AssertionError):
+                detail = store.detail(study)
+                report = detail['confirmation']
+                self.assertEqual(report['results'],[original])
+                self.assertEqual(report['sha256'],sha)
+                self.assertEqual(report['reassessment']['mode'],'exploratory')
+                self.assertIn('Пересчёт',conclusion_html(detail))
+                self.assertIn('Исходная оценка',conclusion_html(detail))
+                self.assertEqual(journal(store,study)['confirmation'],report)
+                with ZipFile(io.BytesIO(package(store,study))) as archive:
+                    self.assertEqual(json.loads(archive.read('o2.json'))['confirmation'],report)
+                    self.assertEqual(archive.read('o1.html').decode(),conclusion_html(detail))
+            with store.connection() as db:
+                self.assertEqual(tuple(db.execute('SELECT plan,sha256,results FROM confirmation WHERE research_id=?',
+                                                  (study,)).fetchone()),(raw,sha,_json([original])))

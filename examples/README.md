@@ -19,14 +19,14 @@ docker run --rm --network none -v "$PWD/examples:/examples" blindspot-controller
 ```sh
 python3 scripts/configure_model.py --api chat \
   --model-uri "gpt://${YC_FOLDER_ID}/qwen3.6-35b-a3b" \
-  --context-tokens 262144 --max-tokens 4096 \
+  --context-tokens 262144 --max-tokens 8192 \
   --input-rub-per-1k "$INPUT_RATE" --output-rub-per-1k "$OUTPUT_RATE" \
-  --money-limit "$STUDY_BUDGET" --max-calls 20
+  --money-limit "$STUDY_BUDGET" --max-calls 50 --retries 0
 ```
 
 Команда создаёт профиль в `models/yandex.d/` и выводит путь к нему. Каждому URI соответствует отдельный файл. Для другой текстовой модели повторите команду с её URI, размером контекста и тарифами. Для моделей без поддержки JSON Schema используйте `--response-format json_object` или `--response-format prompt`. BlindSpot проверяет структуру ответа во всех режимах.
 
-При первом запуске этой версии выполните `docker compose up -d --build --wait`. После добавления профилей достаточно заново открыть форму. Список формируется по файлам профилей. Настройку доступа к платному API и пути на ВМ см. в [инструкции по развёртыванию](../docs/deployment.md). До отправки каждого запроса нужен резерв на всё окно контекста и максимальный ответ. Для примера выше он составляет `262.144 × INPUT_RATE + 4.096 × OUTPUT_RATE` рублей с округлением вверх до микрорубля.
+При первом запуске этой версии выполните `docker compose up -d --build --wait`. После добавления профилей достаточно заново открыть форму. Список формируется по файлам профилей. Настройку доступа к платному API и пути на ВМ см. в [инструкции по развёртыванию](../docs/deployment.md). До отправки каждого запроса нужен резерв на всё окно контекста и максимальный ответ. Для примера выше он составляет `262.144 × INPUT_RATE + 8.192 × OUTPUT_RATE` рублей с округлением вверх до микрорубля.
 
 ### Готовый регламент C1
 

@@ -5,7 +5,6 @@ const studies = byId("studies");
 const detail = byId("detail");
 const activity = byId("activity");
 const issues = byId("issues");
-const submit = form.querySelector("button[type=submit]");
 const agentProfile = byId("agent-profile");
 let currentStudy = null;
 let uploadKey = null;
@@ -14,10 +13,22 @@ let busy = false;
 let baselineTimer;
 let searchTimer;
 
+function setLimitOptions(select, current) {
+  select.replaceChildren(new Option(current == null ? "По регламенту" : "до " + current, ""));
+  for (const n of [5, 10, 15, 20]) {
+    if (n !== current) select.add(new Option("до " + n, String(n)));
+  }
+}
+
 function setBusy(value) {
   busy = value;
   byId("back").disabled = value;
+  byId("edit").disabled = value;
   byId("start").disabled = value;
+  byId("repeat").disabled = value;
+  byId("repeat-budget").disabled = value;
+  byId("repeat-f2").disabled = value;
+  byId("open-source").disabled = value;
   byId("search").disabled = value;
   byId("stop").disabled = value;
   byId("prepare").disabled = value;
@@ -45,13 +56,14 @@ function showErrors(errors) {
     const fieldName = input?.labels[0].textContent;
     const path = fieldName ? fieldName + field.slice(root.length) : field;
     const text = path ? path + " — " + message : message;
-    const row = document.createElement("li");
-    row.textContent = text;
-    issues.append(row);
     if (!form.hidden && input) {
       input.setAttribute("aria-invalid", "true");
       const hint = byId(input.name + "-error");
-      hint.textContent += (hint.textContent ? "\n" : "") + text;
+      hint.textContent += (hint.textContent ? "\n" : "") + (field === root ? message : text);
+    } else {
+      const row = document.createElement("li");
+      row.textContent = text;
+      issues.append(row);
     }
   }
 }
@@ -62,45 +74,95 @@ function clearSelection() {
   currentStudy = null;
   uploadKey = null;
   detail.hidden = true;
-  byId("identity").textContent = "";
-  byId("outcome").textContent = "";
-  byId("validate").hidden = true;
+  byId("repeat").hidden = true;
+  byId("repeat-limit").hidden = true;
+  byId("conclusion").hidden = true;
   clearErrors();
-  submit.hidden = false;
   activity.textContent = "";
 }
 
-function showStudy(study) {
-  currentStudy = study;
-  byId("prepare").hidden = study.stage !== "проверена";
-  byId("split").textContent = study.preparation
-    ? "Строк для поиска: " + study.preparation.f1_rows + ". Для подтверждения: " + study.preparation.f2_rows + "."
-    : "";
-  clearErrors();
-  byId("identity").textContent = [study.id, study.stage, "ревизия " + study.revision].join(" · ");
-  const report = study.validation;
-  const outcome = byId("outcome");
-  delete outcome.dataset.valid;
-  if (report) {
-    outcome.dataset.valid = String(report.valid);
-    outcome.textContent = report.valid
-      ? "Входные материалы прошли проверку."
-      : "Проверка выявила ошибки. Запуск заблокирован.";
-    showErrors(report.errors || []);
-  } else {
-    outcome.textContent = "Материалы ещё не проверены.";
+function workspace(visible) {
+  byId("workspace").hidden = !visible;
+  byId("cover").hidden = visible;
+  byId("library").hidden = visible;
+}
+
+function studyTitle(study) {
+  switch (study.stage) {
+    case "черновик": return study.validation ? "Ошибки в файлах" : "Проверка файлов";
+    case "проверена": return "Файлы проверены";
+    case "подготовлена": return "Выборки готовы";
+    case "базовый расчёт": return study.baseline?.status === "очередь" ? "Расчёт в очереди" : "Считаем метрики…";
+    case "отказ": return "Ошибка расчёта";
+    case "остановлена": return "Исследование остановлено";
+    case "поиск": {
+      const labels = {
+        "очередь": "Поиск в очереди", "выполняется": "Идёт поиск на F1…", "ошибка": "Поиск приостановлен",
+        "завершена": "Поиск завершён", "остановлена": "Поиск остановлен",
+      };
+      return labels[study.search_job?.status] || "Поиск на F1";
+    }
+    case "план зафиксирован": return "План проверки на F2";
+    case "подтверждение": return "Проверяем на F2…";
+    case "итоги": return study.repeat_of ? "Повторная проверка на F2" : "Независимая проверка на F2";
+    default: return "Исследование";
   }
+}
+
+function showStudy(study) {
+  const previous = currentStudy;
+  currentStudy = study;
+  const changed = previous?.id !== study.id || previous?.stage !== study.stage;
+  if (changed) {
+    byId("settings").open = false;
+    byId("baseline").open = false;
+    byId("repeat-budget").checked = true;
+    setLimitOptions(byId("repeat-f2"), study.confirmation_limit);
+    if (study.confirmation_limit === 5 && study.agent_model?.max_calls >= 50) {
+      byId("repeat-f2").value = "10";
+    }
+  }
+  activity.textContent = "";
+  clearErrors();
+  const uploaded = !form.hidden && study.stage === "проверена";
+  if (uploaded) form.hidden = true;
+  showErrors(study.validation?.errors || []);
+  detail.hidden = !form.hidden;
+  if (!form.hidden) {
+    form.querySelector("[aria-invalid=true]")?.focus();
+    return;
+  }
+  byId("workspace-title").textContent = studyTitle(study);
   byId("validate").hidden = study.stage !== "черновик";
-  submit.hidden = !form.hidden;
-  detail.hidden = false;
-  showBaseline(study);
-  showSearch(study.search || []);
-  showConfirmation(study);
+  byId("edit").hidden = !uploaded;
+  byId("settings").hidden = uploaded;
+  byId("prepare").hidden = study.stage !== "проверена";
+  byId("repeat").hidden = !study.can_repeat;
+  byId("repeat-limit").hidden = !study.can_repeat || study.confirmation_limit == null;
+  const offer = study.repeat_budget;
+  byId("budget-option").hidden = !offer;
+  if (offer) {
+    const tokens = offer.max_tokens?.toLocaleString("ru-RU");
+    const budget = offer.max_calls + " запросов · до " + offer.money_limit + " ₽";
+    byId("budget-label").textContent = tokens && offer.max_calls === study.agent_model?.max_calls
+      ? "До " + tokens + " токенов на ответ"
+      : budget + (tokens ? " · " + tokens + " токенов на ответ" : "");
+  }
+  byId("open-source").hidden = !study.repeat_of;
+  byId("identity").textContent = study.id + " · ревизия " + study.revision;
+  const sizes = study.preparation
+    ? "F1 · " + study.preparation.f1_rows + "     F2 · " + study.preparation.f2_rows
+    : "";
+  byId("split").textContent = study.stage === "подготовлена" ? sizes : "";
+  byId("sizes").textContent = study.stage !== "подготовлена" ? sizes : "";
+  showBaseline(study, changed);
+  showSearch(study, previous);
   showSearchControl(study);
+  showConfirmation(study);
 }
 
 const metricFormat = new Intl.NumberFormat("ru-RU", { minimumFractionDigits: 4, maximumFractionDigits: 6 });
-const pendingBaseline = new Set(["очередь", "выполняется"]);
+const pending = new Set(["очередь", "выполняется"]);
 
 function metricValue(measurement) {
   return measurement.value === null ? "Не определено. " + measurement.reason : metricFormat.format(measurement.value);
@@ -108,7 +170,7 @@ function metricValue(measurement) {
 
 function makeTable(captionText, headers, values) {
   const table = document.createElement("table");
-  table.createCaption().textContent = captionText;
+  if (captionText) table.createCaption().textContent = captionText;
   const heading = table.createTHead().insertRow();
   for (const label of headers) {
     const cell = document.createElement("th");
@@ -121,9 +183,12 @@ function makeTable(captionText, headers, values) {
     const row = body.insertRow();
     const cell = document.createElement("th");
     cell.scope = "row";
-    cell.textContent = name;
+    cell.append(name instanceof Node ? name : String(name));
     row.append(cell);
-    for (const number of numbers) row.insertCell().textContent = number;
+    for (const number of numbers) {
+      const value = row.insertCell();
+      value.textContent = number;
+    }
   }
   return table;
 }
@@ -157,29 +222,27 @@ function showMeasurements(measurements) {
   }
 }
 
-function showBaseline(study) {
+function showBaseline(study, changed) {
   clearTimeout(baselineTimer);
   const result = study.baseline;
   byId("start").hidden = study.stage !== "подготовлена" || Boolean(result);
-  byId("baseline").hidden = !result;
-  if (!result) return;
-  const saved = result.status === "сохранён";
-  byId("baseline-state").textContent = saved ? "Расчёт сохранён. Строк с прогнозами — " + result.rows + "."
-    : result.status === "очередь" ? "Базовый расчёт ожидает свободного исполнителя."
-    : result.status === "выполняется" ? "Идёт базовый расчёт."
-    : "Базовый расчёт завершился с ошибкой. " + result.reason;
-  byId("baseline-budget").textContent = "Использовано попыток в поиске — " + result.search_used
-    + ", всего — " + result.total_used + ".";
-  showMeasurements(result.measurements || []);
+  const saved = result?.status === "сохранён";
+  byId("baseline").hidden = !saved;
   byId("predictions").hidden = !saved;
-  if (saved) byId("predictions").href = "/studies/" + encodeURIComponent(study.id) + "/predictions";
-  if (!pendingBaseline.has(result.status)) return;
+  byId("baseline-state").textContent = study.stage === "отказ" ? result?.reason || "" : "";
+  if (saved && changed) {
+    const accuracy = result.measurements.find(item => item.metric === "accuracy")?.value;
+    byId("baseline-title").textContent = "Базовые метрики" + (accuracy == null ? "" : " · Точность " + percent(accuracy) + "%");
+    showMeasurements(result.measurements);
+    byId("predictions").href = "/studies/" + encodeURIComponent(study.id) + "/predictions";
+  }
+  if (!pending.has(result?.status)) return;
   const update = async () => {
     try {
       const latest = await readStudy(study.id);
       if (currentStudy !== study) return;
       showStudy(latest);
-      if (!pendingBaseline.has(latest.baseline?.status)) await loadStudies();
+      if (!pending.has(latest.baseline?.status)) await loadStudies();
     } catch {
       if (currentStudy !== study) return;
       byId("baseline-state").textContent = "Не удалось обновить состояние расчёта. Повторяем запрос…";
@@ -207,16 +270,15 @@ async function openStudy(id) {
   setBusy(true);
   clearSelection();
   form.hidden = true;
-  byId("cover").hidden = true;
-  byId("workspace").hidden = false;
-  byId("workspace-title").textContent = "Сохранённое исследование";
+  workspace(true);
+  byId("workspace-title").textContent = "Загрузка…";
   byId("workspace-title").focus();
-  activity.textContent = "Загрузка исследования…";
   try {
     showStudy(await readStudy(id));
     activity.textContent = "";
   } catch (error) {
-    activity.textContent = error.status ? error.message : "Не удалось загрузить исследование.";
+    byId("workspace-title").textContent = "Не удалось открыть исследование";
+    activity.textContent = error.status ? error.message : "";
   } finally {
     setBusy(false);
   }
@@ -226,11 +288,12 @@ function listEntry(study) {
   const entry = document.createElement("li");
   const summary = document.createElement("div");
   const id = document.createElement("strong");
-  id.textContent = study.id;
+  id.textContent = (study.repeat_of ? "Повтор " : "") + study.id.slice(0, 8);
+  id.title = study.id;
   const meta = document.createElement("span");
   meta.className = "metadata";
-  const date = new Date(study.created_at).toLocaleString("ru-RU");
-  meta.textContent = [study.stage, "ревизия " + study.revision, date].join(" · ");
+  const date = new Date(study.created_at).toLocaleString("ru-RU", { dateStyle: "short", timeStyle: "short" });
+  meta.textContent = date + " · " + study.stage;
   summary.append(id, meta);
   const button = document.createElement("button");
   button.type = "button";
@@ -248,7 +311,6 @@ async function loadStudies() {
   const count = byId("count");
   state.hidden = false;
   state.dataset.state = "loading";
-  byId("empty-hint").hidden = true;
   statusLine.textContent = "Загрузка исследований…";
   try {
     const response = await fetch("/studies", { cache: "no-store" });
@@ -258,13 +320,12 @@ async function loadStudies() {
     count.hidden = false;
     state.dataset.state = items.length ? "ready" : "empty";
     state.hidden = items.length > 0;
-    byId("empty-hint").hidden = items.length > 0;
     statusLine.textContent = items.length ? "" : "Сохранённых исследований пока нет.";
   } catch {
     studies.replaceChildren();
     count.hidden = true;
     state.dataset.state = "error";
-    statusLine.textContent = "Не удалось загрузить исследования. Попробуйте обновить список.";
+    statusLine.textContent = "Не удалось загрузить исследования.";
   }
 }
 
@@ -286,21 +347,21 @@ async function command(path, revision, key, body) {
   return readResponse(response);
 }
 
-async function studyCommand(action) {
+async function studyCommand(action, body) {
   const { id, revision } = currentStudy;
   const path = "/studies/" + encodeURIComponent(id) + "/" + action;
-  const version = path + "/" + revision;
+  const version = path + "/" + revision + (body ? "/" + body.toString() : "");
   if (!commandKeys.has(version)) commandKeys.set(version, crypto.randomUUID());
-  const result = await command(path, revision, commandKeys.get(version));
+  const result = await command(path, revision, commandKeys.get(version), body);
   commandKeys.delete(version);
   return result;
 }
 
 async function checkMaterials() {
-  activity.textContent = "Проверяем входные материалы…";
+  activity.textContent = "Проверяем файлы…";
   const report = await studyCommand("validate");
   showStudy({ ...report, validation: report });
-  activity.textContent = report.valid ? "Проверка завершена." : "Исправьте указанные поля и загрузите новый комплект.";
+  if (report.valid) byId("workspace-title").focus();
 }
 
 async function submitMaterials(event) {
@@ -309,16 +370,17 @@ async function submitMaterials(event) {
   const missing = inputs.filter((input) => !input.files.length);
   if (missing.length) {
     showErrors(missing.map((input) => ({ field: input.name, message: "Выберите файл." })));
-    activity.textContent = "Выберите все пять входных файлов.";
+    activity.textContent = "";
     missing[0].focus();
     return;
   }
   const body = new FormData(form);
+  if (!body.get("confirmation_limit")) body.delete("confirmation_limit");
   uploadKey ??= crypto.randomUUID();
   await runCommand(async () => {
-    activity.textContent = "Сохраняем входные материалы…";
+    activity.textContent = "Загружаем файлы…";
     const study = await command("/studies", 0, uploadKey, body);
-    showStudy(study);
+    currentStudy = study;
     await checkMaterials();
   });
 }
@@ -335,12 +397,12 @@ async function runCommand(action) {
       byId("workspace-title").textContent = "Сохранённое исследование";
       try {
         showStudy(await readStudy(id));
-        activity.textContent = "Команда отклонена. Показана текущая ревизия исследования.";
+        activity.textContent = "Исследование изменилось. Данные обновлены.";
       } catch {
-        activity.textContent = "Не удалось получить текущую ревизию. Откройте исследование из списка.";
+        activity.textContent = "Откройте исследование заново.";
       }
     } else {
-      activity.textContent = error.status ? error.message : "Ошибка соединения. Повторите команду.";
+      activity.textContent = error.field ? "" : error.status ? error.message : "Ошибка соединения. Повторите команду.";
       if (error.field) showErrors([{ field: error.field, message: error.message }]);
     }
   } finally {
@@ -357,58 +419,88 @@ async function loadAgentProfiles() {
   const hint = byId("profile-hint");
   agentProfile.disabled = true;
   agentProfile.options.length = 1;
-  hint.textContent = "Загружаем настройки AI Studio…";
+  byId("expand-option").hidden = true;
+  byId("expand-option").open = false;
+  byId("expand-search").disabled = true;
+  setLimitOptions(byId("upload-f2"));
+  byId("upload-f2").disabled = true;
+  hint.textContent = "Загрузка…";
   try {
     const { items } = await readResponse(await fetch("/agent-models", { signal, cache: "no-store" }));
     if (signal.aborted) return;
     for (const item of items) {
       const option = new Option(item.model, item.id);
       option.dataset.limit = item.money_limit;
-      option.dataset.calls = item.max_calls;
+      option.dataset.trials = item.search_trials;
       agentProfile.add(option);
     }
     agentProfile.disabled = !items.length;
-    hint.textContent = items.length ? "Для Исследователя и Критика" : "На сервере пока нет профилей AI Studio.";
+    hint.textContent = "";
   } catch {
-    if (!signal.aborted) hint.textContent = "Список моделей недоступен. Используем регламент.";
+    if (!signal.aborted) hint.textContent = "Список моделей недоступен.";
   }
 }
 
 agentProfile.addEventListener("change", () => {
   const option = agentProfile.selectedOptions[0];
-  byId("profile-hint").textContent = option.value
-    ? "Платный поиск · до " + option.dataset.limit + " ₽ и " + option.dataset.calls + " запросов за исследование"
-    : "Для Исследователя и Критика";
+  byId("expand-option").hidden = !option.value;
+  byId("expand-search").disabled = !option.value;
+  byId("upload-f2").disabled = !option.value;
+  byId("expand-label").textContent = option.value
+    ? "До " + option.dataset.trials + " опытов при меньшем лимите в регламенте" : "";
+  byId("profile-hint").textContent = option.value ? "До " + option.dataset.limit + " ₽" : "";
 });
 
 byId("new").addEventListener("click", () => {
   clearSelection();
   form.reset();
+  for (const input of inputs) delete input.parentElement.dataset.filename;
   loadAgentProfiles();
-  byId("cover").hidden = true;
+  workspace(true);
   form.hidden = false;
-  byId("workspace").hidden = false;
   byId("workspace-title").textContent = "Новое исследование";
   byId("workspace-title").focus();
 });
 byId("back").addEventListener("click", () => {
   if (busy) return;
   clearSelection();
-  byId("workspace").hidden = true;
-  byId("cover").hidden = false;
+  workspace(false);
   byId("library-title").focus();
 });
 const guide = byId("guide");
 byId("guide-open").addEventListener("click", () => guide.showModal());
 byId("guide-close").addEventListener("click", () => guide.close());
-form.addEventListener("change", () => {
-  const hadStudy = Boolean(currentStudy);
+form.addEventListener("change", (event) => {
+  const input = event.target;
+  if (input.type === "file") {
+    if (input.files.length) input.parentElement.dataset.filename = input.files[0].name;
+    else delete input.parentElement.dataset.filename;
+  }
   clearSelection();
-  if (hadStudy) activity.textContent = "Материалы изменены. Для нового комплекта требуется проверка.";
+});
+byId("edit").addEventListener("click", () => {
+  clearSelection();
+  form.hidden = false;
+  byId("workspace-title").textContent = "Новое исследование";
+  inputs[0].focus();
 });
 form.addEventListener("submit", submitMaterials);
 byId("validate").addEventListener("click", () => runCommand(checkMaterials));
 byId("refresh").addEventListener("click", refreshStudies);
+byId("open-source").addEventListener("click", () => openStudy(currentStudy.repeat_of));
+byId("repeat").addEventListener("click", () => runCommand(async () => {
+  activity.textContent = "Создаём повтор…";
+  const offer = currentStudy.repeat_budget;
+  const body = new URLSearchParams();
+  if (offer && byId("repeat-budget").checked) body.set("budget_profile", offer.id);
+  if (byId("repeat-f2").value) body.set("confirmation_limit", byId("repeat-f2").value);
+  const created = await studyCommand("repeat", body.size ? body : undefined);
+  const next = await readStudy(created.id);
+  clearSelection();
+  form.hidden = true;
+  showStudy(next);
+  byId("workspace-title").focus();
+}));
 refreshStudies();
 
 byId("prepare").addEventListener("click", () => runCommand(async () => {
@@ -416,12 +508,11 @@ byId("prepare").addEventListener("click", () => runCommand(async () => {
   activity.textContent = "Готовим выборки…";
   await studyCommand("prepare");
   showStudy(await readStudy(id));
-  activity.textContent = "Выборки сохранены.";
 }));
 
 byId("start").addEventListener("click", () => runCommand(async () => {
   const { id } = currentStudy;
-  activity.textContent = "Передаём команду запуска…";
+  activity.textContent = "Запускаем расчёт…";
   await studyCommand("start");
   showStudy(await readStudy(id));
   activity.textContent = "";
@@ -434,62 +525,106 @@ function ruleText(rule) {
   return rule.feature + " " + signs[rule.op] + " " + (Array.isArray(rule.value) ? rule.value.join(", ") : rule.value);
 }
 
-function showSearch(records) {
-  byId("search-results").hidden = records.length === 0;
-  const target = byId("search-table");
-  target.replaceChildren();
-  if (!records.length) return;
-  const labels = { completed: "Опыт сохранён", rejected: "Запуск запрещён", error: "Ошибка опыта" };
-  const kinds = { segment: "Сегмент", noise: "Шум", missing: "Пропуски" };
-  target.append(makeTable("Проверенные предложения", ["Проверка", "Условие", "Результат", "Снижение accuracy", "Пояснение"], records.map(record => {
-    const proposal = record.proposal;
-    const spec = record.parameters;
-    const condition = !spec ? proposal.feature : spec.kind === "segment" ? ruleText(spec.rule)
-      : spec.feature + (spec.kind === "noise" ? ": шум до " + spec.parameters.amplitude
-        : ": вероятность пропуска " + metricFormat.format(spec.parameters.fraction * 100) + "%");
-    const effect = record.result?.effect;
-    return [kinds[proposal.kind] || proposal.kind, condition, labels[record.status] || record.status,
-      effect === null || effect === undefined ? "Не определено" : metricFormat.format(effect),
-      record.reason || record.result?.reason || proposal.reason];
-  })));
-  for (const record of records) {
-    const details = document.createElement("details");
-    const title = document.createElement("summary");
-    title.textContent = "Основания решения " + record.decision_id;
-    const evidence = document.createElement("p");
-    evidence.textContent = "Исследователь: " + record.proposal.reason
-      + " Критик: " + record.critique.reason
-      + " Источники: " + record.proposal.sources.join(", ")
-      + (record.experiment_id ? ". Опыт F1: " + record.experiment_id : ".");
-    details.append(title, evidence);
-    target.append(details);
-  }
+function percent(value) {
+  return (value * 100).toLocaleString("ru-RU", { maximumFractionDigits: 2 });
 }
 
+function points(value) {
+  return value == null ? "—" : percent(value) + " п. п.";
+}
+
+function condition(spec) {
+  if (spec.kind === "segment") return ruleText(spec.rule);
+  return spec.feature + (spec.kind === "noise" ? " · шум до " + spec.parameters.amplitude
+    : " · пропуски " + percent(spec.parameters.fraction) + "%");
+}
+
+function withEvidence(label, paragraphs) {
+  const details = document.createElement("details");
+  const title = document.createElement("summary");
+  title.textContent = label;
+  details.append(title);
+  for (const line of paragraphs.filter(Boolean)) {
+    const p = document.createElement("p");
+    p.textContent = line;
+    details.append(p);
+  }
+  return details;
+}
+
+function showSearch(study, previous) {
+  const records = study.search || [];
+  const section = byId("search-results");
+  section.hidden = !records.length;
+  if (!records.length) return;
+  const same = previous?.id === study.id;
+  if (!same || previous.stage !== study.stage) section.open = false;
+  if (same && records.length === previous.search?.length) return;
+  const target = byId("search-table");
+  const expanded = new Set([...target.querySelectorAll("details[open]")].map(item => item.dataset.id));
+  const completed = records.filter(record => record.status === "completed").length;
+  byId("search-title").textContent = "Проверено на F1 · " + completed;
+  const labels = { completed: "Проверено", rejected: "Отклонено", error: "Ошибка" };
+  target.replaceChildren(makeTable("", ["Условие", "Снижение точности", "Статус"], records.map(record => {
+    const name = record.parameters ? condition(record.parameters) : record.proposal.feature;
+    const evidence = withEvidence(name, [
+      record.result?.selected == null ? "" : "В группе " + record.result.selected + " · Вне группы " + record.result.reference,
+      record.reason || record.result?.reason,
+      "Исследователь · " + record.proposal.reason,
+      "Критик · " + record.critique.reason,
+      record.proposal.sources.join(", "),
+    ]);
+    evidence.dataset.id = record.decision_id;
+    evidence.open = expanded.has(record.decision_id);
+    return [evidence, points(record.result?.effect), labels[record.status] || record.status];
+  })));
+}
 
 function showSearchControl(study) {
   clearTimeout(searchTimer);
   const job = study.search_job;
-  const active = job && pendingBaseline.has(job.status);
+  const active = pending.has(job?.status);
   const open = study.stage === "поиск";
-  const baseline = study.stage === "базовый расчёт";
-  byId("search-control").hidden = !open && !baseline && !job;
   const model = study.agent_model;
-  byId("search-model").textContent = model
-    ? model.model + " · лимит на исследование " + model.money_limit + " ₽"
-    : "Для поиска выберите модель при создании исследования.";
-  byId("search").hidden = !open || Boolean(active) || !model;
-  byId("stop").hidden = !open && !baseline;
-  if (active) byId("freeze").hidden = true;
-  byId("search-job").textContent = job ? "Поисковая операция: " + job.status + ". " + (job.reason || "")
-    : open && model ? "Поиск использует платные запросы к AI Studio." : "";
+  const budget = study.model_budget;
+  const calls = budget?.calls_used ?? 0;
+  const cost = ((budget?.usage_microrub ?? 0) / 1e6).toLocaleString("ru-RU", { maximumFractionDigits: 2 });
+  const done = job?.status === "завершена";
+  const failed = open && job?.status === "ошибка";
+  const expired = failed && (job.finished != null ? job.finished >= job.deadline : job.reason === "Истёк срок поиска.");
+  const canSearch = open && !active && !done && !expired && model && model.max_calls - calls >= 2;
+  byId("search").hidden = !canSearch;
+  byId("search").textContent = failed ? "Продолжить поиск" : "Запустить поиск";
+  byId("stop").hidden = done || (!open && study.stage !== "базовый расчёт");
+  const usage = model ? model.model + " · " + calls + " из " + model.max_calls + " запросов · "
+    + cost + " из " + model.money_limit + " ₽" : "";
+  byId("search-model").textContent = canSearch && !calls
+    ? model.model + " · " + model.max_calls + " запросов · до " + model.money_limit + " ₽"
+    : (active || canSearch) ? usage : "";
+  byId("usage").textContent = !active && !canSearch ? usage : "";
+  const reason = (job?.reason || "").replace(/^(?:ValueError|TimeoutError|TypeError):\s*/, "");
+  const invalid = reason.startsWith("Ответ не соответствует схеме");
+  byId("search-reason").textContent = done ? reason : "";
+  byId("search-job").textContent = expired ? "Время поиска истекло."
+    : failed ? (invalid ? "Ответ модели не прошёл проверку." : reason)
+    : open && !model ? "Модель агентов не выбрана." : "";
+  const freeze = byId("freeze");
+  const primary = !canSearch || study.search?.length;
+  // An empty plan can still be frozen explicitly from the study details.
+  const parent = primary ? byId("confirm").parentElement : byId("settings");
+  if (freeze.parentElement !== parent) {
+    if (primary) byId("confirm").before(freeze);
+    else parent.append(freeze);
+  }
+  freeze.classList.toggle("primary", !canSearch);
+  freeze.hidden = !open || active;
   if (!active) return;
   const refresh = async () => {
     try {
       const latest = await readStudy(study.id);
       if (currentStudy !== study) return;
       showStudy(latest);
-      if (!pendingBaseline.has(latest.search_job?.status)) await loadStudies();
+      if (!pending.has(latest.search_job?.status)) await loadStudies();
     } catch {
       if (currentStudy === study) searchTimer = setTimeout(refresh, 3000);
     }
@@ -497,46 +632,126 @@ function showSearchControl(study) {
   searchTimer = setTimeout(refresh, 1000);
 }
 
-for (const action of ["search", "stop"]) {
-  byId(action).addEventListener("click", () => runCommand(async () => {
-    const id = currentStudy.id;
-    await studyCommand(action);
-    showStudy(await readStudy(id));
-  }));
-}
+byId("assess-new").addEventListener("click", () => showConfirmation(currentStudy, true));
+byId("assess-old").addEventListener("click", () => showConfirmation(currentStudy, false));
 
-function showConfirmation(study) {
+function showConfirmation(study, useReview = true) {
   const report = study.confirmation;
-  const open = study.stage === "поиск";
-  byId("confirmation").hidden = !open && !report && !study.search_job;
-  byId("freeze").hidden = !open;
-  byId("confirm").hidden = study.stage !== "план зафиксирован";
-  byId("conclusion").hidden = false;
+  const planned = study.stage === "план зафиксирован";
+  const final = study.stage === "итоги";
+  const compare = final && report?.reassessment;
+  const review = useReview && compare;
+  byId("assessment-mode").hidden = !compare;
+  byId("assess-new").setAttribute("aria-pressed", String(useReview));
+  byId("assess-old").setAttribute("aria-pressed", String(!useReview));
+  if (compare) byId("workspace-title").textContent = review ? "Пересчёт на F2" : studyTitle(study);
+  byId("confirm").hidden = !planned;
   const exportsPath = "/studies/" + encodeURIComponent(study.id) + "/exports/";
-  byId("conclusion").href = exportsPath + "o1";
+  const conclusion = byId("conclusion");
+  const group = document.querySelector(final ? ".title-row .actions" : ".downloads");
+  if (conclusion.parentElement !== group) group.prepend(conclusion);
+  conclusion.hidden = false;
+  conclusion.href = exportsPath + "o1";
   byId("journal").hidden = !report && !study.search?.length && !study.search_job;
   byId("journal").href = exportsPath + "o2";
-  byId("replay-package").hidden = study.stage !== "итоги";
+  byId("replay-package").hidden = !final;
   byId("replay-package").href = exportsPath + "o3";
-  const count = report?.plan.m ?? study.candidates?.length ?? 0;
-  byId("confirmation-state").textContent = "Кандидатов: " + count + ". " + (report
-    ? (report.opened ? "F2 открыта после фиксации." : "План зафиксирован, F2 закрыта.")
-    : "Проверьте список опытов перед фиксацией.");
+
+  const state = byId("confirmation-state");
+  const measured = (study.search || []).filter(r => r.status === "completed").length;
+  const progress = count => "F1 · " + measured + " → F2 · " + count;
   const table = byId("confirmation-table");
+  const expanded = new Set([...table.querySelectorAll("details[open]")].map(el => el.dataset.id));
   table.replaceChildren();
-  if (report?.results?.length) {
-    const number = value => value == null ? "Не определено" : metricFormat.format(value);
-    table.append(makeTable("Решения на F2", ["Опыт F1", "Снижение accuracy", "Нижняя граница", "Решение", "Основание"],
-      report.results.map(result => [result.candidate_id, number(result.measurements?.effect),
-        number(result.lower), result.status, result.reason])));
+  state.textContent = "";
+  if (!report) {
+    if (byId("freeze").hidden || !byId("search").hidden && !study.search?.length) return;
+    const selected = study.candidates || [];
+    state.textContent = progress(selected.length);
+    if (selected.length) {
+      const records = new Map(study.search.map(item => [item.experiment_id, item]));
+      table.append(makeTable("", ["Условие", "Снижение точности на F1"], selected.map(id => {
+        const record = records.get(id);
+        return [condition(record.parameters), points(record.result.effect)];
+      })));
+    }
+    return;
   }
+  const { candidates, threshold } = report.plan;
+  if (!candidates.length) {
+    state.textContent = "Нет условий для проверки.";
+    if (planned) byId("confirm").textContent = "Завершить исследование";
+    return;
+  }
+  byId("confirm").textContent = "Проверить на F2";
+  if (planned) {
+    state.textContent = progress(candidates.length);
+    const list = document.createElement("ul");
+    for (const candidate of candidates) {
+      const entry = document.createElement("li");
+      entry.textContent = condition(candidate.spec);
+      list.append(entry);
+    }
+    table.append(list);
+  }
+  if (!report.results?.length) return;
+  const specs = new Map(candidates.map(candidate => [candidate.id, candidate.spec]));
+  const revised = new Map((review?.results || []).map(r => [r.candidate_id, r]));
+  const rows = report.results.map(original => ({ ...original, ...revised.get(original.candidate_id) }));
+  const exploratory = review || report.plan.mode === "exploratory";
+  const passedTest = result => ["подтверждено", "порог пройден"].includes(result.status);
+  const passed = rows.filter(passedTest).length;
+  const signals = rows.filter(r => r.status === "обнаружен сигнал").length;
+  const negative = rows.filter(r => ["не подтверждено", "порог не пройден"].includes(r.status)).length;
+  const missing = rows.length - passed - signals - negative;
+  const totals = document.createElement("span");
+  totals.className = "totals";
+  function count(label, number, style = "") {
+    const text = document.createElement("span");
+    text.textContent = label + " · " + number;
+    if (number) text.className = style;
+    totals.append(text);
+  }
+  count(exploratory ? "Порог пройден" : "Подтверждено", passed, "positive");
+  if (review || report.plan.signal_tests) count("Сигналы", signals, "signal");
+  count("Не подтверждено", negative);
+  if (missing) count("Без оценки", missing);
+  state.append(totals);
+  const results = makeTable("", ["Условие", "Снижение точности", "Результат"], rows.map((result, index) => {
+    const spec = result.spec || specs.get(result.candidate_id);
+    const name = condition(spec);
+    const original = report.results[index];
+    const sizes = spec.kind === "segment" ? "В группе " + result.measurements?.selected +
+      " · Вне группы " + result.measurements?.reference : "Пар наблюдений · " + result.measurements?.selected;
+    const evidence = withEvidence(name, [
+      result.measurements?.selected == null ? "" : sizes,
+      result.lower == null ? "" : "Нижняя граница · " + points(result.lower) + " · Порог " + points(threshold),
+      result.reason,
+      review && original.lower != null ? "Было · " + original.status + " · Граница " + points(original.lower) : "",
+    ]);
+    evidence.dataset.id = result.candidate_id;
+    evidence.open = expanded.has(result.candidate_id);
+    const minimum = report.plan.min_group;
+    const smaller = Math.min(result.measurements?.selected, result.measurements?.reference);
+    const status = result.status === "недостаточно данных" && smaller < minimum
+      ? "Мало данных (" + smaller + " из " + minimum + ")" : result.status;
+    return [evidence, points(result.measurements?.effect), status.charAt(0).toUpperCase() + status.slice(1)];
+  }));
+  for (const [index, result] of rows.entries()) {
+    if (passedTest(result)) {
+      results.tBodies[0].rows[index].classList.add("passed");
+    } else if (result.status === "обнаружен сигнал") {
+      results.tBodies[0].rows[index].classList.add("signal");
+    }
+  }
+  table.append(results);
 }
 
-for (const action of ["freeze", "confirm"]) {
+for (const action of ["search", "stop", "freeze", "confirm"]) {
   byId(action).addEventListener("click", () => runCommand(async () => {
     const id = currentStudy.id;
+    if (action === "confirm") activity.textContent = "Проверяем на F2…";
     await studyCommand(action);
     showStudy(await readStudy(id));
-    activity.textContent = action === "freeze" ? "План зафиксирован." : "Проверка завершена.";
   }));
 }

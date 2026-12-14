@@ -115,6 +115,18 @@ class TransportTest(unittest.TestCase):
         self.assertEqual({json.loads(path.read_bytes())['language']['model_uri'] for path in directory.glob('*.json')},
                          {'gpt://fixture/test-chat-1', 'gpt://fixture/test-chat-2'})
 
+    def test_chat_length_is_distinct_from_refusal_and_filter(self):
+        verified = {'model': self.policy['model_uri'],
+                    'usage': {'prompt_tokens': 10, 'completion_tokens': 512, 'total_tokens': 522}}
+        for reason, refusal, expected in [('length', None, 'output_limit'), ('stop', None, 'output_limit'),
+                                          ('length', 'refused', None),
+                                          ('content_filter', None, None), ('stop', 'refused', None)]:
+            choice = {'finish_reason': reason, 'message': {'role': 'assistant', 'content': '', 'refusal': refusal}}
+            with self.subTest(reason=reason, refusal=refusal), self.assertRaises(model_api.ProviderResponseError) as exc:
+                model_api.chat_result({**verified, 'choices': [choice]}, self.policy)
+            self.assertEqual(getattr(exc.exception, 'error_code', None), expected)
+            self.assertEqual(exc.exception.usage['output_tokens'], 512)
+
     def test_chat_optional_response_formats(self):
         for mode in ('prompt', 'json_object'):
             request = model_api.chat_request({**self.policy, 'response_format': mode}, 'system', 'task',
@@ -122,8 +134,54 @@ class TransportTest(unittest.TestCase):
             self.assertIn(json.dumps(self.event['schema']), request['messages'][0]['content'])
             if mode == 'prompt':
                 self.assertNotIn('response_format', request)
+                self.assertIn('no Markdown', request['messages'][0]['content'])
             else:
                 self.assertEqual(request['response_format'], {'type': 'json_object'})
+
+    def test_prompt_accepts_only_one_complete_json_block(self):
+        from blindspot.language import parse_reply, build_request
+        policy = {**self.policy, 'api': 'chat', 'response_format': 'prompt'}
+        context = {'fragments': [{'id': 'method:segment'}]}
+        _, schema = build_request('critic', context, {})
+        value = dict(decision='accept', sources=['method:segment'], reason='Проверка', feedback='Проверить')
+        raw = json.dumps(value, ensure_ascii=False)
+        fence = chr(96) * 3
+
+        def parse(content):
+            body = {'model': policy['model_uri'],
+                    'usage': {'prompt_tokens': 10, 'completion_tokens': 4, 'total_tokens': 14},
+                    'choices': [{'finish_reason': 'stop', 'message': {'role': 'assistant', 'content': content}}]}
+            answer = model_api.chat_result(body, policy)
+            return parse_reply('critic', answer['content'], context, {}, schema)
+
+        for message in [raw, f'\ufeff{raw}', f'{fence}json\n{raw}\n{fence}', f'  {fence}JSON\r\n{raw}\r\n{fence}  ',
+                        f'{fence}\n{raw}\n{fence}']:
+            with self.subTest(message=message):
+                self.assertEqual(parse(message), value)
+        for message in [raw + raw, f'Comment\n{raw}', f'{fence}json\n{raw}\n{fence} trailing',
+                        f'{fence}json\n{raw}\n{fence}\n{fence}json\n{raw}\n{fence}',
+                        f'{fence}json\n{raw[:-1]}\n{fence}', f'{fence}python\n{raw}\n{fence}',
+                        raw.replace('method:segment', 'method:unknown'), '{"decision":"reject",' + raw[1:]]:
+            with self.subTest(message=message), self.assertRaises(ValueError):
+                parse(message)
+
+    def test_reserved_output_limit_is_checked_and_used_per_request(self):
+        policy = {**self.policy, 'api': 'chat', 'model_version': 'qwen', 'model_uri': 'gpt://fixture/qwen',
+                  'max_tokens': 4096}
+        self.config.write_text(json.dumps(dict(language={**policy, 'max_tokens': 8192}, paid=True, money_limit=50)))
+        api = model_api.YandexAPI(policy, money_limit=50, config_path=self.config)
+        reply = {'model': policy['model_uri'], 'usage': {'prompt_tokens': 10, 'completion_tokens': 5000,
+                                                         'total_tokens': 5010},
+                 'choices': [{'finish_reason': 'stop', 'message': {'role': 'assistant', 'content': '{}'}}]}
+        for role in ('researcher', 'critic', 'result_critic'):
+            with patch.object(model_api, '_request_json', side_effect=[self.metadata, reply]) as send:
+                result = api.generate({**self.event, 'role': role, 'max_output_tokens': 8192}, self.event['deadline'])
+                self.assertEqual(json.loads(send.call_args.kwargs['data'])['max_tokens'], 8192)
+                self.assertEqual(result['output_tokens'], 5000)
+        self.assertEqual(api.policy['max_tokens'], 4096)
+        with patch.object(model_api, '_request_json') as send, self.assertRaises(model_api.ProviderPreflightError):
+            api.generate({**self.event, 'max_output_tokens': 8193}, self.event['deadline'])
+        send.assert_not_called()
 
     def test_chat_profiles_and_new_models(self):
         from blindspot.input_schema import LanguagePolicy

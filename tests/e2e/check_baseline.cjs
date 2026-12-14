@@ -27,10 +27,15 @@ async function check(address, directory, screenshot) {
     assert.equal(response.status(), 202);
     const { id, operation_id } = await response.json();
     assert.ok(id && operation_id);
-    await page.getByText("Расчёт сохранён.", { exact: false }).waitFor({ timeout: 320000 });
+    await page.locator("#baseline-title").waitFor({ timeout: 320000 });
     await page.reload();
     await page.getByRole("button", { name: "Открыть исследование " + id }).click();
-    const predictions = page.getByRole("link", { name: "Скачать прогнозы по строкам (Parquet)" });
+    await page.locator("#baseline-title").waitFor();
+    for (const id of ["metrics", "predictions", "library", "identity"]) {
+      assert.equal(await page.locator("#" + id).isVisible(), false, id);
+    }
+    await page.locator("#settings summary").click();
+    const predictions = page.getByRole("link", { name: "Прогнозы" });
     await predictions.waitFor();
     assert.equal(await predictions.getAttribute("href"), "/studies/" + id + "/predictions");
     const study = await (await page.request.get(new URL("/studies/" + id, address).href)).json();
@@ -39,8 +44,10 @@ async function check(address, directory, screenshot) {
     if (!study.agent_model) assert.equal(await page.locator("#search").isVisible(), false);
     assert.equal(baseline.status, "сохранён");
     assert.equal(await start.isVisible(), false);
-    assert.ok((await page.locator("#baseline-state").innerText()).includes(String(baseline.rows)));
-    assert.equal(await page.locator("#baseline-budget").innerText(), "Использовано попыток в поиске — 1, всего — 1.");
+    assert.ok((await page.locator("#sizes").innerText()).includes("F1 · " + baseline.rows));
+    assert.equal(baseline.search_used, 1);
+    assert.equal(baseline.total_used, 1);
+    await page.locator("#baseline-title").click();
     const format = new Intl.NumberFormat("ru-RU", { minimumFractionDigits: 4, maximumFractionDigits: 6 });
     const quality = page.getByRole("table", { name: "Метрики классификации" });
     const matrix = page.getByRole("table", { name: /Матрица ошибок/ });

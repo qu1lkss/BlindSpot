@@ -23,13 +23,25 @@ class StartingFeatureTest(unittest.TestCase):
                     self.assertTrue(candidates)
                     self.assertTrue(all(value in values for value in candidates))
 
-    def choose(self, columns, data, method):
+    def choose(self, columns, data, method, history=()):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             pq.write_table(pa.table(data), folder / 'f1.parquet')
             passport = {'columns': columns, 'features': [c['name'] for c in columns if c['role'] == 'feature']}
             catalog = {'methods': [dict(id='test', **method)]}
-            return starting_feature(folder, passport, catalog, 'test')
+            return starting_feature(folder, passport, catalog, 'test', history)
+
+    def test_new_branch_skips_only_completed_features_for_the_same_method(self):
+        columns = [dict(name=name, role='feature', type='integer') for name in ('a', 'b')]
+        data = {'a': [1, 2, 3, 4], 'b': [4, 3, 2, 1]}
+        method = {'kind': 'segment'}
+        measured = dict(partition='F1', status='completed', method='test', feature='a')
+        history = [dict(measured, method='other'), dict(measured, status='error')]
+        self.assertEqual(self.choose(columns, data, method, history), 'a')
+        history.append(measured)
+        self.assertEqual(self.choose(columns, data, method, history), 'b')
+        history.append(dict(measured, feature='b'))
+        self.assertIsNone(self.choose(columns, data, method, history))
 
     def test_segment_prefers_balanced_groups_and_breaks_ties_in_model_order(self):
         columns = [dict(name='target', role='target', type='integer'),

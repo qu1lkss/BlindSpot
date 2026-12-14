@@ -11,7 +11,9 @@ async function check(url) {
     await page.goto(url);
     await page.getByRole("button", { name: "Открыть исследование " + study.id }).click();
     await page.getByRole("button", { name: "Подготовить выборки" }).click();
-    await page.getByText("Строк для поиска: 600. Для подтверждения: 400.").waitFor();
+    await page.locator("#start").waitFor();
+    assert.match(await page.locator("#split").innerText(), /F1 · 600\s+F2 · 400/);
+    assert.equal(await page.locator("#prepare").isVisible(), false);
     console.log("OK — подготовка выборок через браузер");
   } finally {
     await browser.close();

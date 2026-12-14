@@ -132,7 +132,8 @@ def _select(db, method, feature, expression):
     return fragments
 
 
-def retrieve(folder: Path, work: Path, study_id: str, method: str, feature: str, query: str, history: list[dict], *, previous_experiment=None) -> dict:
+def retrieve(folder: Path, work: Path, study_id: str, method: str, feature: str, query: str, history: list[dict], *,
+             previous_experiment=None, links=()) -> dict:
     """Сохранить новые завершённые опыты, подобрать контекст и записать доказательства одной транзакцией.
 
     Один рабочий каталог соответствует одной неизменяемой версии. История может
@@ -159,6 +160,18 @@ def retrieve(folder: Path, work: Path, study_id: str, method: str, feature: str,
         _synchronize(db, materials)
         _synchronize(db, completed)
         selected = _select(db, method, feature, expression)
+        if links:
+            # Для пересечения нужны паспорта и результаты всех предлагаемых ветвей.
+            by_id = {item['id']: item for item in materials + completed}
+            refs = ['method:' + method]
+            for link in links:
+                doc = by_id.get(link['source'])
+                if (not doc or doc['kind'] != 'experiment' or doc['method'] != method
+                        or doc['feature'] != link['feature']):
+                    raise ValueError('Не найден источник пересечения F1.')
+                refs.extend(['passport:' + link['feature'], link['source']])
+            selected = [{**by_id[ref], 'score': None, 'selection': 'intersection'}
+                        for ref in dict.fromkeys(refs)]
         if previous_experiment is not None:
             reference = "experiment:" + previous_experiment
             previous = next((document for document in completed if document["id"] == reference

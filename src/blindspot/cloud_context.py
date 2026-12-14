@@ -10,14 +10,20 @@ from .search_features import search_materials, segment_options, starting_feature
 from .search_agents import review_task
 
 
-def allowed_sources(folder, study, history, method, feature):
+def allowed_sources(folder, study, history, method, feature, links=()):
     selected = {}
     docs = _source_fragments(folder)
     docs += _history_fragments(history, study, {d['method'] for d in docs},
                                {d['feature'] for d in docs})
+    if links:
+        allowed = {'method:' + method, *('passport:' + link['feature'] for link in links),
+                   *(link['source'] for link in links)}
     for doc in docs:
         kind = doc['kind']
-        if kind != 'baseline' and (doc['method'] not in (method, None)
+        if links:
+            if doc['id'] not in allowed:
+                continue
+        elif kind != 'baseline' and (doc['method'] not in (method, None)
                                    or doc['feature'] not in (feature, None)):
             continue
         data = json.loads(doc['text'])
@@ -61,12 +67,21 @@ def prepare(store, study, task):
             raise ValueError('Уточнение относится к другой методике или признаку.')
         feature = parent['proposal']['feature']
     if feature is None:
-        feature = starting_feature(folder, passport, catalog, method)
+        feature = starting_feature(folder, passport, catalog, method, job['history'])
     if feature is None:
         return None
     descriptor = next((c for c in passport['columns'] if c['role'] == 'feature' and c['name'] == feature), None)
     if descriptor is None or not any(m['id'] == method for m in catalog['methods']):
         raise ValueError('Неизвестный признак или методика.')
+    if 'segment_ids' in task:
+        from .segment_search import segment_task
+        payload = segment_task(folder, {**job, 'focus': task.get('focus')}, method, feature,
+                               task['segment_ids'], passport, catalog, parent)
+        if not payload['choices']:
+            return None
+        review = review_task(parent, payload) if parent and parent['status'] == 'completed' else None
+        sources = allowed_sources(folder, study, job['history'], method, feature, payload.get('links'))
+        return {'method': method, 'feature': feature, 'payload': payload, 'review': review, 'sources': sources}
     column = pq.read_table(folder / 'f1.parquet', columns=[feature])[feature]
     operators, candidates = segment_options(column, descriptor)
     payload = {'parent': parent_id, 'critic_message': None, 'candidates': candidates, 'operators': operators}

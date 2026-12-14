@@ -3,6 +3,8 @@ from collections import Counter
 from html import escape
 import json
 
+from .f2_statistics import METHOD, SIGNAL
+
 
 def describe_rule(rule):
     op = rule['op']
@@ -43,6 +45,11 @@ def conclusion_html(study):
            @media print { body, header, header p, article { background: white; color: black; } main { width: 100%; } article { break-inside: avoid; } }
            </style></head><body><main>''',
            '<header><h1>Заключение BlindSpot</h1><p>Исследование ' + escape(study['id']) + '</p></header>']
+    repeat = study.get('repeat_of')
+    if repeat:
+        out.append('<h2>Повторная проверка на F2</h2><p>Исходное исследование ' + escape(repeat) + '.</p>'
+                   '<p>Использовано то же разбиение F1 и F2. Результаты служат для сравнения запусков '
+                   'и не дают нового независимого подтверждения.</p>')
     if study['stage'] != 'итоги' or not report or report['results'] is None:
         out.append('<h2>Промежуточное состояние</h2><p>Этап — ' + escape(study['stage']) + '.</p>')
         baseline = study.get('baseline')
@@ -54,20 +61,44 @@ def conclusion_html(study):
             spec = record.get('parameters')
             title = describe_spec(spec) if spec else record['proposal']['reason']
             out.append('<p>' + escape(title) + ' — ' + escape(record.get('reason') or record['status']) + '</p>')
-        out.append('<p>Итог независимой проверки ещё не сформирован.</p>')
+        out.append('<p>Проверка на F2 ещё не завершена.</p>')
         return '\n'.join([*out, '</main></body></html>'])
     plan = report['plan']
     candidates = {c['id']: c['spec'] for c in plan['candidates']}
+    review = report.get('reassessment')
     results = report['results']
+    if review:
+        out.append('<h2>Пересчёт на сохранённой F2</h2>'
+                   '<p>Новая оценка служит для сравнения. Исходная оценка по границе Хёффдинга '
+                   'сохранена для каждого условия. Независимого подтверждения при пересчёте нет.</p>')
+        ratings = {r['candidate_id']: r for r in review['results']}
+        results = [{**r, **ratings[r['candidate_id']]} for r in results]
     counters = Counter(item['status'] for item in results)
-    out.extend([f"<p>В плане {plan['m']} кандидатов. Подтверждено проблем: {counters['подтверждено']}.</p>",
-                '<p>SHA-256 плана: <code>' + escape(report['sha256']) + '</code></p>'])
+    passed = counters['порог пройден'] + counters['подтверждено']
+    negative = counters['порог не пройден'] + counters['не подтверждено']
+    missing = len(results) - passed - counters[SIGNAL] - negative
+    outcome = 'Порог пройден' if repeat or review else 'Подтверждено'
+    if results:
+        signals = f"Сигналы — {counters[SIGNAL]}. " if review or plan.get('method') == METHOD else ''
+        out.append(f"<p>{outcome} — {passed}. {signals}Не подтверждено — {negative}. Без оценки — {missing}.</p>")
+        if review or plan.get('method') == METHOD:
+            out.append('<p>Односторонние границы Клоппера — Пирсона с поправкой Бонферрони. '
+                       'Сигнал означает, что снижение выше порога по наблюдению, но не по нижней границе. '
+                       'Для сигнала проверяем наличие ухудшения точным тестом Фишера для сегментов '
+                       'или Мак-Немара для пар.</p>')
+    out.append(f"<p>В плане {plan['m']} условий. SHA-256 плана <code>" + escape(report['sha256']) + '</code></p>')
     if not results:
-        out.append('<p>Кандидатов для независимой проверки нет. F2 осталась закрыта.</p>')
-    for item in results:
+        out.append('<p>Кандидатов для проверки нет. F2 осталась закрыта.</p>')
+    for index, item in enumerate(results):
         spec = candidates[item['candidate_id']]
         out.append('<article><h2>' + escape(describe_spec(spec)) + '</h2>')
         out.append('<p>' + escape(item['status']) + '. ' + escape(item['reason']) + '</p>')
+        if 'adjusted_p' in item:
+            out.append(f"<p>Проверка ухудшения с поправкой на весь план, p = {item['adjusted_p']:.4g}.</p>")
+        if review:
+            original = report['results'][index]
+            out.append('<p>Исходная оценка — ' + escape(original['status']) + '. Нижняя граница — '
+                       + percentage(original['lower'], 'п. п.') + '.</p>')
         measured = item.get('measurements')
         if measured:
             selected = next((m['value'] for m in measured['measurements'] if m['metric'] == 'accuracy'), None)
