@@ -46,14 +46,19 @@ PROMPTS = {
         'on this feature is worth testing. Use effect, sample sizes and accuracies. Choose refine or stop '
         'and explain your decision using the measurements in one Russian sentence. Return JSON.',
     'researcher': 'You are the Researcher. Propose one test from the selected method and feature. '
-        'Use only supplied sources, operators and candidate values. Do not change immutable features. '
-        'For segment parameters={}, label_condition="". For transformations rule={}. '
+        'Copy an allowed operator and an exact candidate value, preserving all digits. In sources, include '
+        'both the passport fragment ID for the selected feature and the method fragment ID for the selected method. '
+        'A segment selects existing rows, including on immutable features. For segment parameters={}, label_condition="". '
+        'For transformations rule={}; use only an explicitly permitted mutation and its label condition. '
         'For the first proposal parent and critic_message are null. When a previous proposal is supplied, address the feedback. When a previous experiment is supplied, cite it, '
         'and use the previous F1 result and Critic feedback to explain the changed threshold or category. '
         'Return JSON only. Keep the Russian reason to one sentence. Source IDs must match the context.',
     'critic': 'You are the search Critic. Review the proposal against supplied rules and F1 measurements. '
-        'Recommend accept, refine or reject. Check explicit mutation permission, label preservation, '
-        'method limits and support. Return JSON only with concise Russian reason and feedback. '
+        'Recommend accept, refine or reject based on whether the proposed test is feasible. A segment selects '
+        'existing rows; immutable features can be used in its conditions. For transformations check explicit '
+        'mutation permission and label preservation. Check the method limits and available evidence. '
+        'The experiment will measure group sizes and effect; do not assume an outcome. '
+        'Return JSON only with concise Russian reason and feedback. '
         'Source IDs must match the context. Your recommendation is not execution permission.',
 }
 
@@ -185,7 +190,8 @@ def build_request(role, context, payload):
         output_schema = {'type': 'object', 'properties': {
             'value': {'enum': payload['candidates']}, 'reason': {'type': 'string', 'minLength': 1}},
             'required': ['value', 'reason'], 'additionalProperties': False}
-    system = ('Choose a new value for the previous rule using its F1 result and the Critic feedback. '
+    system = ('Copy a new value exactly from the candidates, preserving all digits. Choose it using '
+              'the previous F1 result and the Critic feedback. '
               'Return JSON with value and one short Russian sentence explaining the choice.'
               if refinement else PROMPTS[role])
     if role == 'researcher' and payload.get('previous_proposal'):

@@ -5,10 +5,24 @@ import unittest
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from blindspot.search_features import starting_feature
+from blindspot.search_features import segment_options, starting_feature
 
 
 class StartingFeatureTest(unittest.TestCase):
+    def test_equality_only_for_observed_thresholds_or_categories(self):
+        for kind, values, expected_ops in [
+                ('number', [0., 1., 2., 3.], ['le', 'ge']),
+                ('number', [0., 1., 2., 4., 5., 6., 7.], ['le', 'ge']),
+                ('number', [0., 1., 2., 3., 4.], ['le', 'ge', 'eq']),
+                ('integer', [0, 1, 2, 3], ['le', 'ge', 'eq']),
+                ('boolean', [False, True], ['eq'])]:
+            with self.subTest(kind=kind, values=values):
+                ops, candidates = segment_options(pa.array(values + [None]), {'type': kind})
+                self.assertEqual(ops, expected_ops)
+                if 'eq' in ops:
+                    self.assertTrue(candidates)
+                    self.assertTrue(all(value in values for value in candidates))
+
     def choose(self, columns, data, method):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)

@@ -161,8 +161,16 @@ def chat_result(body, policy):
     if '/' not in model_id:
         identities.update((uri + '/latest', model_id + '/latest'))
     returned = body.get('model')
-    if not isinstance(returned, str) or returned not in identities:
-        raise ValueError('AI Studio вернула другую модель или пропустила её идентификатор.')
+    if body.get('error'):
+        raise ValueError('AI Studio вернула объект ошибки вместо результата Chat Completions.')
+    if not isinstance(returned, str) or not returned:
+        raise ValueError('В ответе Chat Completions отсутствует идентификатор модели.')
+    if returned not in identities:
+        # В журнал попадают только названия, содержащие ожидаемый идентификатор модели.
+        suffix = ''
+        if model_id.lower() in returned.lower() and re.fullmatch(r'[A-Za-z0-9./:+_-]{1,180}', returned):
+            suffix = f' Получено: {returned}.'
+        raise ValueError('Идентификатор Chat Completions отличается от запрошенного.' + suffix)
     try:
         usage = body['usage']
         verified = verified_usage(policy, count_tokens(usage['prompt_tokens']),

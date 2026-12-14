@@ -5,6 +5,9 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 
+_NUMERIC_COMPARISONS = {'le': pc.less_equal, 'ge': pc.greater_equal, 'eq': pc.equal}
+
+
 def search_materials(folder):
     passport = json.loads((folder / 'passport.json').read_text(encoding='utf-8-sig'))
     catalog = json.loads((folder / 'methods.json').read_text(encoding='utf-8-sig'))
@@ -23,20 +26,26 @@ def segment_options(column, descriptor):
     if categories is not None:
         observed = set(pc.unique(column).to_pylist())
         return ['eq'], [value for value in categories if value in observed]
-    values = []
-    if len(column) > column.null_count:
-        interpolation = 'nearest' if descriptor['type'] == 'integer' else 'linear'
-        values = pc.quantile(column, q=[.25, .5, .75], interpolation=interpolation).to_pylist()
-    return ['le', 'ge', 'eq'], list(dict.fromkeys(values))
+    if len(column) == column.null_count:
+        return [], []
+    integer = descriptor['type'] == 'integer'
+    interpolation = 'nearest' if integer else 'linear'
+    quantiles = pc.quantile(column, q=[.25, .5, .75], interpolation=interpolation).to_pylist()
+    values = list(dict.fromkeys(quantiles))
+    operators = ['le', 'ge']
+    # У линейно интерполированного порога может не быть ни одной равной ему строки.
+    if integer or all(pc.any(pc.equal(column, value)).as_py() for value in values):
+        operators.append('eq')
+    return operators, values
 
 
 def _segment_support(column, descriptor):
     if _categories(descriptor) is not None:
         counts = pc.value_counts(column.drop_null()).field('counts').to_pylist()
     else:
-        _, values = segment_options(column, descriptor)
-        counts = (pc.sum(compare(column, value)).as_py()
-                  for value in values for compare in (pc.less_equal, pc.greater_equal, pc.equal))
+        operators, values = segment_options(column, descriptor)
+        counts = (pc.sum(_NUMERIC_COMPARISONS[op](column, value)).as_py()
+                  for value in values for op in operators)
     return max((min(count, len(column) - count) for count in counts), default=0)
 
 
