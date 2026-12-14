@@ -155,7 +155,12 @@ class TransportTest(unittest.TestCase):
                 self.assertEqual(body['response_format']['json_schema']['schema'], self.event['schema'])
                 self.assertEqual(body['max_tokens'], 4096)
                 self.assertEqual(json.loads(body['messages'][1]['content'])['task'], {})
-            for change in ({'model': 'gpt://other/' + name}, {'model': 'another-model'}, {'model': None},
+            for canonical in (uri + '/latest', name + '/latest'):
+                result = model_api.chat_result({**reply, 'model': canonical}, policy)
+                self.assertEqual(result['model_uri'], uri)
+                self.assertEqual(result['input_tokens'], 10)
+            for change in ({'model': 'gpt://other/' + name}, {'model': 'gpt://other/' + name + '/latest'},
+                           {'model': uri + '/rc'}, {'model': 'another-model'}, {'model': None},
                            {'usage': {'prompt_tokens': 10, 'completion_tokens': 4, 'total_tokens': 11}}):
                 with patch.object(model_api, '_request_json', side_effect=[self.metadata, {**reply, **change}]):
                     with self.assertRaises(ValueError) as error:

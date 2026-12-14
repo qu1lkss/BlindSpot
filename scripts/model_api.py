@@ -156,7 +156,12 @@ def chat_result(body, policy):
     # Chat Completions возвращает версионный URI в model, без отдельного modelVersion.
     uri = policy['model_uri']
     model_id = uri.split('/', 3)[-1]
-    if body.get('model') not in (uri, model_id):
+    identities = {uri, model_id}
+    # В Models API URI модели без явного тега также публикуется с /latest.
+    if '/' not in model_id:
+        identities.update((uri + '/latest', model_id + '/latest'))
+    returned = body.get('model')
+    if not isinstance(returned, str) or returned not in identities:
         raise ValueError('AI Studio вернула другую модель или пропустила её идентификатор.')
     try:
         usage = body['usage']
