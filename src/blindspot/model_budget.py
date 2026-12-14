@@ -162,6 +162,7 @@ def reserve(store, study, body):
                   'task_id': task_id, 'status': 'reserved', 'reason': 'Нет подтверждённого исхода. Полный резерв учтён.',
                   'accounted_microrub': charge, 'reserved_microrub': charge, 'billing': 'upper_bound',
                   'model_uri': model.model_uri, 'expected_model_version': model.model_version,
+                  'api': model.api, 'response_format': model.response_format,
                   'max_input_tokens': model.context_tokens, 'max_output_tokens': model.max_tokens,
                   'rates': rates, 'generation': {'temperature': model.temperature, 'max_tokens': model.max_tokens},
                   'prompt_version': model.prompt_version, 'prompt': prompt, 'schema': schema,

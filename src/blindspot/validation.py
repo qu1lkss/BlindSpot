@@ -1,6 +1,5 @@
 """Проверка комплекта I1–I3, C1/C2 до допуска к подготовке исследования."""
 
-import json
 import os
 from pathlib import Path
 import platform
@@ -13,31 +12,18 @@ from pydantic import ValidationError
 
 from .adapters.base import probe_model
 from .input_schema import Catalog, InputError, Passport, Policy, check_catalog, check_passport, check_policy, require
+from .input_schema import read_input_json
 from .input_table import data_file, read_table
 
 
 MIB = 1024**2
 
 
-def _json_pairs(pairs):
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError("Повторяется ключ JSON.")
-        result[key] = value
-    return result
-
-
-def _json_constant(value):
-    raise ValueError("Число должно быть конечным.")
-
-
 def _parse(directory, key, model, check):
     path = directory / f"{key}.json"
     require(path.is_file(), key, "Обязательный файл отсутствует.")
     try:
-        value = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=_json_pairs,
-                           parse_constant=_json_constant)
+        value = read_input_json(path)
     except (ValueError, OSError, RecursionError) as exc:
         raise InputError(key, "Проверьте кодировку UTF-8, синтаксис, конечность чисел и уникальность ключей JSON.") from exc
     result = model.model_validate(value)

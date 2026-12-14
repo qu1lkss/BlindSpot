@@ -22,14 +22,16 @@ import model_api
 from search_worker import launch, docker
 
 
-def run(url, project):
+def run(url, project, chat=False):
     client = Client(url)
     folder = ROOT / 'examples/binary'
-    uri = 'gpt://test-folder/yandexgpt-5.1'
+    uri = 'gpt://test-folder/qwen3.6-35b-a3b' if chat else 'gpt://test-folder/yandexgpt-5.1'
     language = dict(transport='yandex_ai_studio', prompt_version='3', model_uri=uri,
                     model_version='test-release', max_calls=12, call_seconds=45, max_tokens=768,
                     context_tokens=32768, retries=0, temperature=0.0, input_rub_per_1k=1., output_rub_per_1k=1.)
-    settings = {'language': language, 'paid': True, 'money_limit': 250.}
+    if chat:
+        language.update(api='chat', model_version='qwen3.6-35b-a3b', context_tokens=262144)
+    settings = {'language': language, 'paid': True, 'money_limit': 1250. if chat else 250.}
     policy = {**json.loads((folder / 'policy.json').read_bytes()), **settings}
     marker = 'private-row-' + uuid4().hex
     query = 'Локальная строка FTS, которую диспетчер не должен передавать'
@@ -58,17 +60,19 @@ def run(url, project):
         if endpoint == model_api.TOKEN_URL:
             assert headers == {'Metadata-Flavor': 'Google'}
             return {'token_type': 'Bearer', 'expires_in': 600, 'access_token': mock_credential}
-        assert endpoint == model_api.COMPLETION_URL and headers['Authorization'] == 'Bearer ' + mock_credential
+        assert endpoint == (model_api.CHAT_URL if chat else model_api.COMPLETION_URL)
+        assert headers['Authorization'] == 'Bearer ' + mock_credential
         body = json.loads(data)
-        assert body['modelUri'] == uri and marker not in data.decode() and query not in data.decode()
-        message = json.loads(body['messages'][1]['text'])
+        assert body['model' if chat else 'modelUri'] == uri and marker not in data.decode() and query not in data.decode()
+        message = json.loads(body['messages'][1]['content' if chat else 'text'])
         context, payload = message['context'], message['task']
         assert set(context) == {'feature', 'method', 'fragments'}
         for fragment in context['fragments']:
             assert set(fragment) == {'id', 'version', 'kind', 'text'}
             if fragment['kind'] in ('baseline', 'experiment'):
                 assert set(json.loads(fragment['text'])) <= {'rows','selected','reference','accuracy','macro_f1','effect'}
-        schema = body['jsonSchema']['schema']['properties']
+        output = body['response_format']['json_schema'] if chat else body['jsonSchema']
+        schema = output['schema']['properties']
         sources = [f['id'] for f in context['fragments']]
         if 'proposal' in payload:
             role = 'critic'
@@ -94,6 +98,10 @@ def run(url, project):
             answer['sources'] = ['experiment:missing']
         if failure == 'bad_schema':
             answer = {}
+        if chat:
+            return {'model': 'gpt://other/qwen3.6-35b-a3b' if failure == 'identity' else uri,
+                    'choices': [{'finish_reason': 'stop', 'message': {'role': 'assistant', 'content': json.dumps(answer)}}],
+                    'usage': {'prompt_tokens': 103, 'completion_tokens': 55, 'total_tokens': 158}}
         return {'result': {'modelVersion': 'other-version' if failure == 'identity' else 'test-release',
                            'alternatives': [{'status':'ALTERNATIVE_STATUS_FINAL',
                                              'message': {'role':'assistant','text':json.dumps(answer)}}],
@@ -143,7 +151,8 @@ def run(url, project):
         assert [r['role'] for r in evidence] == calls
         assert all(r['status'] == 'error' and r['reason'] for r in evidence[:len(failures)])
         assert [r['billing'] for r in evidence[:len(failures)]] == ['upper_bound'] * 3 + ['usage'] * 2
-        assert all(r['status'] == 'ok' and r['model_version'] == 'test-release' and
+        assert all(r['status'] == 'ok' and r['model_version'] == language['model_version'] and
+                   r['model_uri'] == uri and r['api'] == language.get('api', 'text_generation') and
                    r['input_tokens'] == 103 and r['output_tokens'] == 55 and r['experiment_id'] and
                    r['accounted_microrub'] == 158000 and r['sources'] for r in evidence[len(failures):])
         assert journal['model_budget']['calls_used'] == len(calls) + 1
@@ -177,3 +186,4 @@ if __name__ == '__main__':
     parser.add_argument('--project', required=True)
     args = parser.parse_args()
     run(args.url, args.project)
+    run(args.url, args.project, chat=True)

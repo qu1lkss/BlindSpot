@@ -16,12 +16,11 @@ from urllib.request import (
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
-from blindspot.cloud_contract import (
-    CONTEXT_TOKENS, MODEL_URI_PATTERN, MODEL_VERSION_PATTERN, UNKNOWN_VERSIONS,
-)
+from blindspot.cloud_contract import check_language, operator_profiles
 
 TOKEN_URL = 'http://169.254.169.254/computeMetadata/v1/instance/service-accounts/default/token'
 COMPLETION_URL = 'https://ai.api.cloud.yandex.net/foundationModels/v1/completion'
+CHAT_URL = 'https://ai.api.cloud.yandex.net/v1/chat/completions'
 MAX_RESPONSE = 1024 * 1024
 
 
@@ -86,31 +85,6 @@ def _request_json(url, *, headers, data=None, deadline):
     return body
 
 
-def check_language(settings):
-    """Проверка регламента без зависимостей Python-окружения контейнера."""
-    if settings.get('transport') != 'yandex_ai_studio' or settings.get('prompt_version') != '3':
-        raise ValueError('Для запуска нужен облачный регламент и версия шаблона 3.')
-    uri, version = settings.get('model_uri'), settings.get('model_version')
-    if not isinstance(uri, str) or not re.fullmatch(MODEL_URI_PATTERN, uri):
-        raise ValueError('Укажите URI поддерживаемой языковой модели.')
-    if (not isinstance(version, str) or not re.fullmatch(MODEL_VERSION_PATTERN, version)
-            or version.lower() in UNKNOWN_VERSIONS):
-        raise ValueError('Требуется конкретная версия из поля modelVersion ответа сервиса.')
-    limits = {'max_calls': (2, 200), 'retries': (0, 2), 'call_seconds': (1, 300),
-              'max_tokens': (64, 2048), 'context_tokens': (CONTEXT_TOKENS, CONTEXT_TOKENS)}
-    for key, (low, high) in limits.items():
-        value = settings.get(key)
-        if type(value) is not int or not low <= value <= high:
-            raise ValueError(f'Недопустимый предел {key}.')
-    temperature = settings.get('temperature')
-    if type(temperature) not in (int, float) or not 0 <= temperature <= 1:
-        raise ValueError('Недопустимая температура генерации.')
-    for key in ('input_rub_per_1k', 'output_rub_per_1k'):
-        value = settings.get(key)
-        if type(value) not in (int, float) or not 0 < value <= 1_000_000:
-            raise ValueError('Требуется положительный тариф за 1000 токенов.')
-
-
 def count_tokens(value):
     # protobuf JSON представляет int64 строкой. Часть REST-клиентов возвращает int.
     if type(value) is int and 0 <= value <= 2**63 - 1:
@@ -146,11 +120,19 @@ def completion_result(body, policy):
         total = count_tokens(usage['totalTokens'])
     except (TypeError, KeyError):
         raise ValueError('Сервис модели: отсутствуют сведения о расходе токенов.') from None
+    verified = verified_usage(policy, input_tokens, output_tokens, total)
+    return {'content': completion_text(result, verified), **verified}
+
+
+def verified_usage(policy, input_tokens, output_tokens, total):
     if (not 0 < input_tokens <= policy['context_tokens'] or not 0 <= output_tokens <= policy['max_tokens']
             or total != input_tokens + output_tokens or total > policy['context_tokens']):
         raise ValueError('Сервис модели: расход токенов не согласуется с пределами запроса.')
-    verified = {'model_uri': policy['model_uri'], 'model_version': version,
-                'input_tokens': input_tokens, 'output_tokens': output_tokens}
+    return {'model_uri': policy['model_uri'], 'model_version': policy['model_version'],
+            'input_tokens': input_tokens, 'output_tokens': output_tokens}
+
+
+def completion_text(result, verified):
     try:
         alternatives = result['alternatives']
         if not isinstance(alternatives, list) or len(alternatives) != 1:
@@ -162,11 +144,49 @@ def completion_result(body, policy):
         if set(message) != {'role', 'text'} or message['role'] != 'assistant':
             raise ProviderResponseError('Сервис модели: ожидалось текстовое сообщение ассистента.', verified)
         content = message['text']
-        if not isinstance(content, str) or not content.strip() or output_tokens == 0:
+        if not isinstance(content, str) or not content.strip() or verified['output_tokens'] == 0:
             raise ProviderResponseError('Сервис модели: отсутствует итоговый текст или расход на его генерацию.', verified)
     except (TypeError, KeyError):
         raise ProviderResponseError('Сервис модели: некорректная структура ответа.', verified) from None
-    return {'content': content, **verified}
+    return content
+
+
+def chat_result(body, policy):
+    # Chat Completions возвращает версионный URI в model, без отдельного modelVersion.
+    uri = policy['model_uri']
+    model_id = uri.split('/', 3)[-1]
+    if body.get('model') not in (uri, model_id):
+        raise ValueError('AI Studio вернула другую модель или пропустила её идентификатор.')
+    try:
+        usage = body['usage']
+        verified = verified_usage(policy, count_tokens(usage['prompt_tokens']),
+                                  count_tokens(usage['completion_tokens']), count_tokens(usage['total_tokens']))
+    except (KeyError, TypeError):
+        raise ValueError('AI Studio не сообщила расход токенов.') from None
+    choices = body.get('choices')
+    if not isinstance(choices, list) or len(choices) != 1 or not isinstance(choices[0], dict):
+        raise ProviderResponseError('Ожидался один ответ модели.', verified)
+    message = choices[0].get('message')
+    if (choices[0].get('finish_reason') != 'stop' or not isinstance(message, dict)
+            or message.get('role') != 'assistant' or message.get('refusal') or message.get('tool_calls')
+            or not isinstance(message.get('content'), str) or not message['content'].strip()
+            or not verified['output_tokens']):
+        raise ProviderResponseError('Модель не завершила ответ или отклонила запрос.', verified)
+    return {'content': message['content'], **verified}
+
+
+def chat_request(policy, system, task, schema):
+    body = {'model': policy['model_uri'], 'stream': False, 'max_tokens': policy['max_tokens'],
+            'temperature': policy['temperature']}
+    mode = policy.get('response_format', 'json_schema')
+    if mode == 'json_schema':
+        body['response_format'] = {'type': mode, 'json_schema': {'name': 'blindspot', 'schema': schema}}
+    else:
+        if mode == 'json_object':
+            body['response_format'] = {'type': mode}
+        system += '\nReturn only a JSON object matching this schema: ' + json.dumps(schema, ensure_ascii=False)
+    body['messages'] = [{'role': 'system', 'content': system}, {'role': 'user', 'content': task}]
+    return body
 
 
 class ProviderPreflightError(ValueError):
@@ -182,23 +202,19 @@ class YandexAPI:
 
     def _check_operator_config(self):
         check_language(self.policy)
-        try:
-            config = json.loads(self.config_path.read_bytes())
+        for config in operator_profiles(self.config_path.with_suffix('.d'), self.config_path):
             trusted = config['language']
-            check_language(trusted)
-        except (ValueError, KeyError, TypeError, AttributeError, OSError):
-            raise ValueError('Регламент оператора на ВМ недоступен или некорректен.') from None
-        operator_limit = config.get('money_limit')
-        if (config.get('paid') is not True or type(operator_limit) not in (int, float)
-                or type(self.money_limit) not in (int, float)
-                or not 0 < self.money_limit <= operator_limit <= 1_000_000_000):
-            raise ValueError('Денежный предел отсутствует или превышает предел оператора.')
-        for key in ('model_uri', 'model_version', 'input_rub_per_1k', 'output_rub_per_1k'):
-            if trusted[key] != self.policy[key]:
-                raise ValueError(f'Параметр {key} не совпадает с регламентом оператора.')
-        for key in ('max_tokens', 'max_calls', 'retries', 'call_seconds'):
-            if self.policy[key] > trusted[key]:
-                raise ValueError(f'Параметр {key} превышает предел оператора.')
+            if any(trusted[key] != self.policy[key] for key in
+                   ('model_uri', 'model_version', 'context_tokens', 'input_rub_per_1k', 'output_rub_per_1k')):
+                continue
+            if (trusted.get('api', 'text_generation') != self.policy.get('api', 'text_generation')
+                    or trusted.get('response_format', 'json_schema') != self.policy.get('response_format', 'json_schema')):
+                continue
+            if type(self.money_limit) not in (int, float) or not 0 < self.money_limit <= config['money_limit']:
+                continue
+            if all(self.policy[key] <= trusted[key] for key in ('max_tokens', 'max_calls', 'retries', 'call_seconds')):
+                return
+        raise ValueError('Модель, тариф или лимиты не совпадают с настройками оператора на ВМ.')
 
     def preflight(self, event):
         try:
@@ -219,12 +235,16 @@ class YandexAPI:
                 prompt = event['prompt']
                 task = json.dumps({'context': prompt['context'], 'task': prompt['task']},
                                   ensure_ascii=False, allow_nan=False, separators=(',', ':'))
-                body = {'modelUri': self.policy['model_uri'],
-                        'completionOptions': {'stream': False, 'temperature': self.policy['temperature'],
-                                              'maxTokens': str(self.policy['max_tokens'])},
-                        'messages': [{'role': 'system', 'text': prompt['system']},
-                                     {'role': 'user', 'text': task}],
-                        'jsonSchema': {'schema': event['schema']}}
+                chat = self.policy.get('api') == 'chat'
+                if chat:
+                    body = chat_request(self.policy, prompt['system'], task, event['schema'])
+                else:
+                    body = {'modelUri': self.policy['model_uri'],
+                            'completionOptions': {'stream': False, 'temperature': self.policy['temperature'],
+                                                  'maxTokens': str(self.policy['max_tokens'])},
+                            'messages': [{'role': 'system', 'text': prompt['system']},
+                                         {'role': 'user', 'text': task}],
+                            'jsonSchema': {'schema': event['schema']}}
                 data = json.dumps(body, ensure_ascii=False, allow_nan=False).encode()
                 metadata = _request_json(TOKEN_URL, headers={'Metadata-Flavor': 'Google'}, deadline=deadline)
                 token = metadata.get('access_token')
@@ -233,11 +253,14 @@ class YandexAPI:
                         or type(metadata.get('expires_in')) is not int or metadata['expires_in'] <= 0):
                     raise ValueError('Метаданные ВМ: отсутствует действующий IAM-токен сервисного аккаунта.')
                 remaining(deadline)
+                headers = {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token,
+                           'x-data-logging-enabled': 'false'}
+                if chat:
+                    headers['OpenAI-Project'] = self.policy['model_uri'].split('/')[2]
                 submitted = True
-                response = _request_json(COMPLETION_URL, data=data, deadline=deadline,
-                                         headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token,
-                                                  'x-data-logging-enabled': 'false'})
-                return completion_result(response, self.policy)
+                response = _request_json(CHAT_URL if chat else COMPLETION_URL, data=data, deadline=deadline,
+                                         headers=headers)
+                return chat_result(response, self.policy) if chat else completion_result(response, self.policy)
         except (ValueError, OSError) as error:
             if submitted:
                 raise

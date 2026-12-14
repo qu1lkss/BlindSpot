@@ -36,6 +36,7 @@ async function check(address, directory, screenshot) {
     const study = await (await page.request.get(new URL("/studies/" + id, address).href)).json();
     const { baseline } = study;
     assert.equal(study.stage, "поиск");
+    if (!study.agent_model) assert.equal(await page.locator("#search").isVisible(), false);
     assert.equal(baseline.status, "сохранён");
     assert.equal(await start.isVisible(), false);
     assert.ok((await page.locator("#baseline-state").innerText()).includes(String(baseline.rows)));

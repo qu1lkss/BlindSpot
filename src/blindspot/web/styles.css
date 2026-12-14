@@ -31,7 +31,7 @@ body {
     radial-gradient(ellipse at 0% 6%, #9cabb6 0%, transparent 62%),
     linear-gradient(143deg, #c8d4db 12%, #eaf0f3 66%, #c1d0db);
 }
-button, input { color: inherit; font: inherit; }
+button, input, select { color: inherit; font: inherit; }
 button, input::file-selector-button {
   min-height: 44px; padding: .55rem 1rem; color: #273f4d; font-size: .88rem; font-weight: 550;
   cursor: pointer; border: 1px solid rgb(80 105 122 / 32%); border-radius: 10px;
@@ -155,6 +155,12 @@ legend, h3 { padding: 0; font-weight: 580; font-size: clamp(1.12rem, 1.6vw, 1.43
 label { display: block; font-weight: 600; letter-spacing: -.02em; }
 .files span { display: block; color: var(--secondary); font-size: .85rem; margin-top: .2rem; }
 input[type=file] { width: 100%; max-width: 100%; margin-top: .8rem; font-size: .83rem; }
+#agent-profile {
+  width: 100%; min-height: 44px; margin-top: .8rem; padding: .5rem .7rem; font-size: .88rem;
+  color: #203e4e; background: rgb(237 247 251 / 80%); border: 1px solid #a1b8c4; border-radius: 10px;
+  text-overflow: ellipsis; cursor: pointer;
+}
+#agent-profile:disabled { background: transparent; color: var(--secondary); cursor: default; }
 input::file-selector-button { margin-right: .5rem; font-family: inherit; }
 input[aria-invalid=true] { outline: 2px solid #a13c36; }
 p:empty, ul:empty { display: none; }

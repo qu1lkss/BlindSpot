@@ -20,6 +20,7 @@ services:
       BLINDSPOT_ACCESS_MODE: accounts
       BLINDSPOT_ACCOUNTS: /run/blindspot/accounts
     volumes:
+      - /etc/blindspot/yandex.d:/run/blindspot/models:ro
       - type: bind
         source: /run/blindspot-api
         target: /run/blindspot-api

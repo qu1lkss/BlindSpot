@@ -11,6 +11,7 @@ services:
       - "127.0.0.1:${BLINDSPOT_PORT:-8765}:8000"
     volumes:
       - studies:/var/lib/blindspot
+      - ./models/yandex.d:/run/blindspot/models:ro
     security_opt:
       - no-new-privileges:true
     healthcheck:

@@ -1,6 +1,7 @@
 """Транспорт доверенного диспетчера. Все ответы HTTP имитируются."""
 import io
 import json
+import os
 from pathlib import Path
 import ssl
 import subprocess
@@ -19,6 +20,10 @@ import model_api
 
 class TransportTest(unittest.TestCase):
     def setUp(self):
+        environment = patch.dict(os.environ)
+        environment.start()
+        self.addCleanup(environment.stop)
+        os.environ.pop('BLINDSPOT_API_KEY_FILE', None)
         self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
         self.config = Path(self.folder.name) / 'config.json'
@@ -59,6 +64,35 @@ class TransportTest(unittest.TestCase):
                 self.assertNotIn('fixture-token', repr(body))
                 self.assertNotIn('seed', body)
 
+    def test_api_key_skips_metadata_and_rotates_without_restart(self):
+        path = Path(self.folder.name) / 'ai.key'
+        os.environ['BLINDSPOT_API_KEY_FILE'] = str(path)
+        for secret in ('fixture-key-1', 'fixture-key-2'):
+            path.write_text(secret + '\n')
+            path.chmod(0o600)
+            with patch.object(model_api, '_request_json', return_value={'result': self.result}) as send:
+                reply = self.api.generate(self.event, self.event['deadline'])
+            send.assert_called_once()
+            self.assertEqual(send.call_args.args, (model_api.COMPLETION_URL,))
+            self.assertEqual(send.call_args.kwargs['headers']['Authorization'], 'Api-Key ' + secret)
+            self.assertNotIn(secret.encode(), send.call_args.kwargs['data'])
+            self.assertNotIn(secret, repr(reply))
+
+    def test_broken_key_never_falls_back_or_leaks(self):
+        path = Path(self.folder.name) / 'ai.key'
+        os.environ['BLINDSPOT_API_KEY_FILE'] = str(path)
+        for data, mode in [(None, None), (b'', 0o600), (b'fixture-key', 0o644),
+                           (b'fixture-key\r\nInjected: value', 0o600), (b'fixture-key\xff', 0o600),
+                           (b'fixture-key' * 2000, 0o600)]:
+            if data is not None:
+                path.write_bytes(data)
+                path.chmod(mode)
+            with patch.object(model_api, '_request_json') as send, self.assertRaises(model_api.ProviderPreflightError) as error:
+                self.api.generate(self.event, self.event['deadline'])
+            send.assert_not_called()
+            self.assertNotIn('fixture-key', str(error.exception))
+            self.assertNotIn(str(path), str(error.exception))
+
     def test_identity_and_usage_rejected(self):
         bad_responses = [
             {'modelVersion': 'other'}, {'modelVersion': None}, {'modelUri': 'gpt://other/yandexgpt-5.1'},
@@ -70,6 +104,84 @@ class TransportTest(unittest.TestCase):
         for change in bad_responses:
             with self.subTest(change=change), self.assertRaises(ValueError):
                 model_api.completion_result({**self.result, **change}, self.policy)
+
+    def test_chat_default_output_registers_models_separately(self):
+        for name in ('test-chat-1', 'test-chat-2'):
+            subprocess.run([sys.executable, str(ROOT / 'scripts/configure_model.py'),
+                            '--api', 'chat', '--model-uri', 'gpt://fixture/' + name, '--context-tokens', '8192',
+                            '--money-limit', '100', '--input-rub-per-1k', '1', '--output-rub-per-1k', '2'],
+                           cwd=self.folder.name, check=True)
+        directory = Path(self.folder.name) / 'models/yandex.d'
+        self.assertEqual({json.loads(path.read_bytes())['language']['model_uri'] for path in directory.glob('*.json')},
+                         {'gpt://fixture/test-chat-1', 'gpt://fixture/test-chat-2'})
+
+    def test_chat_optional_response_formats(self):
+        for mode in ('prompt', 'json_object'):
+            request = model_api.chat_request({**self.policy, 'response_format': mode}, 'system', 'task',
+                                             self.event['schema'])
+            self.assertIn(json.dumps(self.event['schema']), request['messages'][0]['content'])
+            if mode == 'prompt':
+                self.assertNotIn('response_format', request)
+            else:
+                self.assertEqual(request['response_format'], {'type': 'json_object'})
+
+    def test_chat_profiles_and_new_models(self):
+        from blindspot.input_schema import LanguagePolicy
+        profiles = self.config.with_suffix('.d')
+        profiles.mkdir()
+        for name in ('qwen3.6-35b-a3b', 'future-model-42'):
+            path = profiles / (name + '.json')
+            uri = 'gpt://fixture/' + name
+            subprocess.run([sys.executable, str(ROOT / 'scripts/configure_model.py'), '--output', str(path),
+                            '--api', 'chat', '--model-uri', uri, '--context-tokens', '262144',
+                            '--max-tokens', '4096', '--money-limit', '500',
+                            '--input-rub-per-1k', '1', '--output-rub-per-1k', '1.5'], check=True)
+            policy = json.loads(path.read_bytes())['language']
+            self.assertEqual(LanguagePolicy.model_validate(policy).model_dump(), policy)
+            api = model_api.YandexAPI(policy, money_limit=350, config_path=self.config)
+            reply = {'model': uri, 'usage': {'prompt_tokens': 10, 'completion_tokens': 4, 'total_tokens': 14},
+                     'choices': [{'finish_reason': 'stop', 'message': {'role': 'assistant', 'content': '{}'}}]}
+            for role in ('researcher', 'critic', 'result_critic'):
+                with patch.object(model_api, '_request_json', side_effect=[self.metadata, reply]) as send:
+                    result = api.generate({**self.event, 'role': role}, self.event['deadline'])
+                self.assertEqual(result, dict(content='{}', model_uri=uri, model_version=name,
+                                              input_tokens=10, output_tokens=4))
+                call = send.call_args_list[-1]
+                self.assertEqual(call.args, ('https://ai.api.cloud.yandex.net/v1/chat/completions',))
+                self.assertEqual(call.kwargs['headers']['OpenAI-Project'], 'fixture')
+                self.assertEqual(call.kwargs['headers']['Authorization'], 'Bearer fixture-token')
+                body = json.loads(call.kwargs['data'])
+                self.assertEqual(body['model'], uri)
+                self.assertEqual(body['response_format']['json_schema']['schema'], self.event['schema'])
+                self.assertEqual(body['max_tokens'], 4096)
+                self.assertEqual(json.loads(body['messages'][1]['content'])['task'], {})
+            for change in ({'model': 'gpt://other/' + name}, {'model': 'another-model'}, {'model': None},
+                           {'usage': {'prompt_tokens': 10, 'completion_tokens': 4, 'total_tokens': 11}}):
+                with patch.object(model_api, '_request_json', side_effect=[self.metadata, {**reply, **change}]):
+                    with self.assertRaises(ValueError) as error:
+                        api.generate(self.event, self.event['deadline'])
+                    self.assertFalse(hasattr(error.exception, 'usage'))
+            for change in ({'finish_reason': 'length'}, {'message': {'role': 'assistant', 'refusal': 'no', 'content': '{}'}}):
+                rejected = {**reply, 'choices': [{**reply['choices'][0], **change}]}
+                with patch.object(model_api, '_request_json', side_effect=[self.metadata, rejected]):
+                    with self.assertRaises(model_api.ProviderResponseError) as error:
+                        api.generate(self.event, self.event['deadline'])
+                    self.assertEqual(error.exception.usage['output_tokens'], 4)
+            for change in ({'context_tokens': 32768}, {'api': 'text_generation'}, {'response_format': 'prompt'},
+                           {'input_rub_per_1k': 0.5}, {'model_uri': 'gpt://fixture/other-2'}):
+                with patch.object(model_api, '_request_json') as send, self.assertRaises(model_api.ProviderPreflightError):
+                    model_api.YandexAPI({**policy, **change}, money_limit=100, config_path=self.config).generate(
+                        self.event, self.event['deadline'])
+                send.assert_not_called()
+
+    def test_cloud_uri_and_explicit_version(self):
+        from blindspot.input_schema import LanguagePolicy
+        for invalid in ('../bad', 'name?redirect=1', 'model/../other', 'abc#key', 'm%2fkey', 'a b', 'model//tag'):
+            with self.assertRaises(ValueError):
+                LanguagePolicy.model_validate({**self.policy, 'model_uri': 'gpt://folder/' + invalid})
+        with self.assertRaises(ValueError):
+            LanguagePolicy.model_validate({**self.policy, 'api': 'chat', 'model_version': 'wrong'})
+        self.assertEqual(LanguagePolicy.model_validate(self.policy).model_dump(), self.policy)
 
     def test_truncated_completion_has_billable_usage_only_for_verified_identity(self):
         reply = {**self.result, 'alternatives': [{'status': 'ALTERNATIVE_STATUS_TRUNCATED_FINAL'}]}

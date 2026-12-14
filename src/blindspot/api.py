@@ -7,14 +7,15 @@ from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
 
-from fastapi import Depends, FastAPI, Header, Request, UploadFile
+from fastapi import Depends, FastAPI, Form, Header, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from .access import authenticate, check_owner
+from .agent_models import apply_profile, available_profiles
 from .inspection import inspect_inputs
-from .storage import StudyError, StudyStore
+from .storage import StudyError, StudyStore, digest
 
 WEB = Path(__file__).with_name("web")
 
@@ -31,6 +32,7 @@ def create_app(directory: Path) -> FastAPI:
     store = StudyStore(directory)
     local = os.environ.get("BLINDSPOT_ACCESS_MODE") == "local"
     accounts = Path(os.environ.get("BLINDSPOT_ACCOUNTS", "/run/blindspot/accounts"))
+    profiles = Path(os.environ.get("BLINDSPOT_PROFILES", "/run/blindspot/models"))
 
     def authorize_study(request: Request):
         study = request.path_params.get("study_id")
@@ -109,6 +111,10 @@ def create_app(directory: Path) -> FastAPI:
     def home():
         return FileResponse(WEB / "index.html")
 
+    @api.get("/agent-models")
+    def agent_models():
+        return {"items": available_profiles(profiles)}
+
     @api.get("/studies")
     def studies(request: Request):
         return {"items": store.list_studies(request.state.username)}
@@ -119,7 +125,7 @@ def create_app(directory: Path) -> FastAPI:
 
     @api.post("/studies", status_code=201)
     def create(request: Request, model: UploadFile, data: UploadFile, passport: UploadFile, policy: UploadFile,
-               methods: UploadFile, headers=Depends(command_headers)):
+               methods: UploadFile, agent_profile: str = Form(""), headers=Depends(command_headers)):
         key, revision = headers
         if revision != 0:
             raise StudyError(409, "stale_revision", "Для нового исследования нужна ревизия 0.")
@@ -139,6 +145,9 @@ def create_app(directory: Path) -> FastAPI:
                         target.write(chunk)
                         checksum.update(chunk)
                 hashes[name] = checksum.hexdigest()
+            if agent_profile:
+                apply_profile(inputs / "policy.json", profiles, agent_profile)
+                hashes["policy.json"] = digest(inputs / "policy.json")
             return store.create(inputs, hashes, key, owner=request.state.username)
 
     @api.post("/studies/{study_id}/validate")

@@ -8,16 +8,28 @@ binary содержит CSV и бинарную модель, multiclass — Par
 docker run --rm --network none -v "$PWD/examples:/examples" blindspot-controller:0.1.0 python /examples/generate.py
 ```
 
-В обоих исходных комплектах `paid=false` и `language=null`. Для поиска с моделями Yandex AI Studio создайте вариант C1 командой ниже. Подставьте каталог, точное значение `modelVersion` для этого URI, действующие тарифы за 1000 входных и выходных токенов и предел расходов на исследование в рублях.
+## Как выбрать модель для агентов
+
+Оба комплекта по умолчанию работают без облачного поиска (`paid=false`, `language=null`). В форме **Новое исследование → Модель ИИ-агентов** оставьте «Из регламента исследования» для базового расчёта или выберите настроенную модель для Исследователя и Критика. Загружайте те же пять файлов. BlindSpot сохраняет выбранную модель, тариф и лимиты вместе с исследованием. Платные запросы начинаются только после нажатия «Запустить поиск».
+
+### Добавление Qwen 3.6 35B
+
+Из корня проекта выполните команду ниже. Предварительно задайте `YC_FOLDER_ID` (идентификатор каталога), `INPUT_RATE` и `OUTPUT_RATE` (рубли за 1000 входных и выходных токенов), `STUDY_BUDGET` (предел в рублях на исследование). Сверьте [URI и контекст модели](https://aistudio.yandex.ru/ru/docs/ai-studio/concepts/generation/models) и [тарифы AI Studio](https://aistudio.yandex.ru/ru/docs/ai-studio/pricing) для своего каталога.
 
 ```sh
-python3 scripts/configure_model.py \
-  --model-uri "gpt://${YC_FOLDER_ID}/yandexgpt-5.1" --model-version "$MODEL_VERSION" \
+python3 scripts/configure_model.py --api chat \
+  --model-uri "gpt://${YC_FOLDER_ID}/qwen3.6-35b-a3b" \
+  --context-tokens 262144 --max-tokens 4096 \
   --input-rub-per-1k "$INPUT_RATE" --output-rub-per-1k "$OUTPUT_RATE" \
-  --money-limit "$STUDY_BUDGET" --max-calls 20 --max-tokens 768 \
-  --policy-template examples/binary/policy.json --policy-output tmp/binary-policy.json
+  --money-limit "$STUDY_BUDGET" --max-calls 20
 ```
 
-Команда сохраняет настройки оператора в `models/yandex.json` и формирует `tmp/binary-policy.json` для загрузки с остальными четырьмя файлами комплекта binary. Для multiclass выберите его шаблон C1. На ВМ задайте путь к файлу оператора через `BLINDSPOT_MODEL_CONFIG`. Действующие URI и размеры контекста публикуются в [каталоге моделей](https://aistudio.yandex.ru/ru/docs/ai-studio/concepts/generation/models), цены на синхронную генерацию — в [тарифах AI Studio](https://aistudio.yandex.ru/ru/docs/ai-studio/pricing).
+Команда создаёт профиль в `models/yandex.d/` и выводит путь к нему. Каждому URI соответствует отдельный файл. Для другой текстовой модели повторите команду с её URI, размером контекста и тарифами. Для моделей без поддержки JSON Schema используйте `--response-format json_object` или `--response-format prompt`. BlindSpot проверяет структуру ответа во всех режимах.
 
-Для первоначальной настройки владелец ВМ может получить `modelVersion` методом Tokenizer.TokenizeCompletion на нейтральной тестовой фразе с тем же URI. При смене версии создайте новый регламент исследования. [Метод токенизации](https://aistudio.yandex.ru/ru/docs/ai-studio/text-generation/api-ref/Tokenizer/tokenizeCompletion)
+При первом запуске этой версии выполните `docker compose up -d --build --wait`. После добавления профилей достаточно заново открыть форму. Список формируется по файлам профилей. Настройку доступа к платному API и пути на ВМ см. в [инструкции по развёртыванию](../docs/deployment.md). До отправки каждого запроса нужен резерв на всё окно контекста и максимальный ответ. Для примера выше он составляет `262.144 × INPUT_RATE + 4.096 × OUTPUT_RATE` рублей с округлением вверх до микрорубля.
+
+### Готовый регламент C1
+
+Чтобы передавать выбор модели в файле регламента, добавьте к команде `--policy-template examples/binary/policy.json --policy-output tmp/binary-policy.json`. Загрузите получившийся C1 вместе с четырьмя другими файлами binary и оставьте «Из регламента исследования». Для multiclass укажите его шаблон.
+
+Для TextGeneration используйте `--api text_generation`, укажите `--model-version` из ответа сервиса и `--output models/yandex.d/имя-модели.json` для показа в списке. Версию можно проверить с помощью [Tokenizer.TokenizeCompletion](https://aistudio.yandex.ru/ru/docs/ai-studio/text-generation/api-ref/Tokenizer/tokenizeCompletion). Старый одиночный файл `models/yandex.json` по-прежнему используется диспетчером для готовых регламентов.

@@ -6,6 +6,7 @@ const detail = byId("detail");
 const activity = byId("activity");
 const issues = byId("issues");
 const submit = form.querySelector("button[type=submit]");
+const agentProfile = byId("agent-profile");
 let currentStudy = null;
 let uploadKey = null;
 const commandKeys = new Map();
@@ -348,9 +349,42 @@ async function runCommand(action) {
   }
 }
 
+let profileRequest;
+async function loadAgentProfiles() {
+  profileRequest?.abort();
+  profileRequest = new AbortController();
+  const { signal } = profileRequest;
+  const hint = byId("profile-hint");
+  agentProfile.disabled = true;
+  agentProfile.options.length = 1;
+  hint.textContent = "Загружаем настройки AI Studio…";
+  try {
+    const { items } = await readResponse(await fetch("/agent-models", { signal, cache: "no-store" }));
+    if (signal.aborted) return;
+    for (const item of items) {
+      const option = new Option(item.model, item.id);
+      option.dataset.limit = item.money_limit;
+      option.dataset.calls = item.max_calls;
+      agentProfile.add(option);
+    }
+    agentProfile.disabled = !items.length;
+    hint.textContent = items.length ? "Для Исследователя и Критика" : "На сервере пока нет профилей AI Studio.";
+  } catch {
+    if (!signal.aborted) hint.textContent = "Список моделей недоступен. Используем регламент.";
+  }
+}
+
+agentProfile.addEventListener("change", () => {
+  const option = agentProfile.selectedOptions[0];
+  byId("profile-hint").textContent = option.value
+    ? "Платный поиск · до " + option.dataset.limit + " ₽ и " + option.dataset.calls + " запросов за исследование"
+    : "Для Исследователя и Критика";
+});
+
 byId("new").addEventListener("click", () => {
   clearSelection();
   form.reset();
+  loadAgentProfiles();
   byId("cover").hidden = true;
   form.hidden = false;
   byId("workspace").hidden = false;
@@ -440,11 +474,15 @@ function showSearchControl(study) {
   const open = study.stage === "поиск";
   const baseline = study.stage === "базовый расчёт";
   byId("search-control").hidden = !open && !baseline && !job;
-  byId("search").hidden = !open || Boolean(active);
+  const model = study.agent_model;
+  byId("search-model").textContent = model
+    ? model.model + " · лимит на исследование " + model.money_limit + " ₽"
+    : "Для поиска выберите модель при создании исследования.";
+  byId("search").hidden = !open || Boolean(active) || !model;
   byId("stop").hidden = !open && !baseline;
   if (active) byId("freeze").hidden = true;
   byId("search-job").textContent = job ? "Поисковая операция: " + job.status + ". " + (job.reason || "")
-    : open ? "Диспетчер обращается к моделям в пределах бюджета регламента." : "";
+    : open && model ? "Поиск использует платные запросы к AI Studio." : "";
   if (!active) return;
   const refresh = async () => {
     try {

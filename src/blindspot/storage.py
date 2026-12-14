@@ -108,8 +108,11 @@ class StudyStore:
             from .candidates import ranked
             policy_file = self.versions / study_id / 'inputs/policy.json'
             if study['preparation'] is not None:
-                limit = json.loads(policy_file.read_text(encoding='utf-8-sig'))['max_candidates']
-                study['candidates'] = [r['experiment_id'] for r in ranked(study['search'], limit)]
+                policy = json.loads(policy_file.read_text(encoding='utf-8-sig'))
+                study['candidates'] = [r['experiment_id'] for r in ranked(study['search'], policy['max_candidates'])]
+                uri = (policy.get('language') or {}).get('model_uri')
+                if uri:
+                    study['agent_model'] = {'model': uri.split('/', 3)[-1], 'money_limit': policy['money_limit']}
             from .confirmation import view as confirmation_view
             study["confirmation"] = confirmation_view(db, study_id)
             return study

@@ -1,17 +1,36 @@
 """Контракты I3, C1 и C2. Имена полей также используются в протоколе A11."""
 
 from collections import Counter
+import json
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from .cloud_contract import MODEL_URI_PATTERN, MODEL_VERSION_PATTERN, UNKNOWN_VERSIONS
+from .cloud_contract import CONTEXT_TOKENS, check_model
 
 
 Text = Annotated[str, StringConstraints(min_length=1, pattern=r"\S")]
 Label = str | int
 Positive = Annotated[int, Field(gt=0)]
+
+
+def _json_pairs(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Повторяется ключ JSON.")
+        result[key] = value
+    return result
+
+
+def _json_constant(value):
+    raise ValueError("Число должно быть конечным.")
+
+
+def read_input_json(path):
+    return json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=_json_pairs,
+                      parse_constant=_json_constant)
 
 
 class InputError(ValueError):
@@ -104,24 +123,27 @@ class LegacyLanguagePolicy(Schema):
 
 class LanguagePolicy(Schema):
     transport: Literal['yandex_ai_studio'] = 'yandex_ai_studio'
-    model_uri: Annotated[str, StringConstraints(pattern=MODEL_URI_PATTERN)]
-    model_version: Annotated[str, StringConstraints(pattern=MODEL_VERSION_PATTERN)]
+    model_uri: str
+    model_version: str
+    # Сохранённый журнал сравнивает сериализованный регламент с начальным.
+    api: Literal['text_generation', 'chat'] = Field(default='text_generation', exclude_if=lambda v: v == 'text_generation')
+    response_format: Literal['json_schema', 'json_object', 'prompt'] = Field(
+        default='json_schema', exclude_if=lambda v: v == 'json_schema')
     prompt_version: Literal['3'] = '3'
     max_calls: Annotated[int, Field(ge=2, le=200)] = 40
     retries: Annotated[int, Field(ge=0, le=2)] = 1
     call_seconds: Annotated[int, Field(ge=1, le=300)] = 120
-    max_tokens: Annotated[int, Field(ge=64, le=2048)] = 768
-    context_tokens: Literal[32768] = 32768
+    max_tokens: int = 768
+    context_tokens: int = CONTEXT_TOKENS
     temperature: Annotated[float, Field(ge=0, le=1)] = 0.0
     input_rub_per_1k: Annotated[float, Field(gt=0, le=1_000_000)]
     output_rub_per_1k: Annotated[float, Field(gt=0, le=1_000_000)]
 
-    @field_validator('model_version')
-    @classmethod
-    def explicit_version(cls, version):
-        if version.lower() in UNKNOWN_VERSIONS:
-            raise ValueError('Укажите конкретную версию из modelVersion ответа API.')
-        return version
+    @model_validator(mode='after')
+    def validate_model(self):
+        check_model(self.model_uri, self.model_version, self.api, self.response_format,
+                    self.context_tokens, self.max_tokens)
+        return self
 
 
 class Policy(Schema):

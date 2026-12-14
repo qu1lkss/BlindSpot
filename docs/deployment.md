@@ -22,16 +22,21 @@ install -d -m 0700 -o 10001 -g 10001 /srv/blindspot/studies
 docker compose -p blindspot-vm -f compose.yaml -f deploy/compose.vm.yaml build controller
 ```
 
-Настройте разрешённую модель и стоимость по действующим тарифам, подтвердите точное значение `result.modelVersion` у владельца модели. Параметры ниже подставляет владелец. `configure_model.py` локально создаёт настройки диспетчера и отдельный C1 для загрузки в браузере.
+Для облачного поиска создайте по одному JSON-профилю на модель в `/etc/blindspot/yandex.d/`. Каталог доступен контроллеру только для чтения. Диспетчер повторно проверяет модель, тариф и лимиты перед обращением в AI Studio. Данные авторизации в профили не записываются. При работе без облачного поиска достаточно создать пустой каталог.
+
+Пример для Qwen 3.6 35B через [Chat Completions](https://aistudio.yandex.ru/ru/docs/ai-studio/api/Chat-Completions/createChatCompletion). Задайте `FOLDER_ID`, ставки `INPUT_RATE` и `OUTPUT_RATE` за 1000 токенов в рублях, предел расходов `BUDGET_RUB` на исследование. Проверьте [размер контекста и тарифы](../examples/README.md#добавление-qwen-36-35b).
 
 ```sh
-.venv/bin/python scripts/configure_model.py \
-  --model-uri "gpt://${FOLDER_ID}/yandexgpt-5.1" --model-version "${MODEL_VERSION}" \
+install -d -m 0755 /etc/blindspot/yandex.d
+.venv/bin/python scripts/configure_model.py --api chat \
+  --model-uri "gpt://${FOLDER_ID}/qwen3.6-35b-a3b" \
+  --context-tokens 262144 --max-tokens 4096 \
   --input-rub-per-1k "${INPUT_RATE}" --output-rub-per-1k "${OUTPUT_RATE}" \
-  --money-limit "${BUDGET_RUB}" --max-calls "${MAX_CALLS}" \
-  --output /etc/blindspot/yandex.json \
-  --policy-template examples/binary/policy.json --policy-output /root/blindspot-policy.json
+  --money-limit "${BUDGET_RUB}" --max-calls 20 \
+  --output /etc/blindspot/yandex.d/qwen.json
 ```
+
+Для другой модели укажите её параметры и отдельное имя файла. Новые профили видны при следующем открытии формы «Новое исследование». Чтобы сохранить возможность запуска прежних исследований, оставьте прежние профили с точными тарифами и версиями. Диспетчер также поддерживает одиночный файл `/etc/blindspot/yandex.json` для ранее подготовленных C1. Если меняете путь `BLINDSPOT_MODEL_CONFIG`, синхронно измените источник тома `/run/blindspot/models` в Compose на соседний каталог с расширением `.d`.
 
 Для каждого пользователя создайте отдельный логин из ASCII-букв, цифр, дефиса и подчёркивания (первый символ — буква или цифра, до 64 символов). Команды для логина `alice` выпускают случайный пароль. При повторном выполнении предыдущий пароль теряет силу. Передайте пользователю пароль из файла через защищённый канал и сохраните его в менеджере паролей. API получает только SHA-256 высокоэнтропийного пароля и сверяет его при каждом запросе. Для отзыва доступа удалите файл хеша этого пользователя. Повторное использование имени возвращает доступ ко всем исследованиям, созданным под ним.
 
