@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import signal
 import ssl
+import stat
 import sys
 import time
 from http.client import HTTPException
@@ -194,6 +195,30 @@ class ProviderPreflightError(ValueError):
     before_send = True
 
 
+def authorization(deadline):
+    key_file = os.environ.get('BLINDSPOT_API_KEY_FILE')
+    if key_file is not None:
+        try:
+            fd = os.open(key_file, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(fd, 'rb') as stream:
+                info = os.fstat(stream.fileno())
+                if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077 or info.st_uid != os.geteuid():
+                    raise ValueError
+                raw = stream.read(16386)
+            if not re.fullmatch(rb'[A-Za-z0-9._~+/=-]{1,16384}\n?', raw):
+                raise ValueError
+            return 'Api-Key ' + raw.rstrip(b'\n').decode('ascii')
+        except (OSError, ValueError):
+            raise ProviderPreflightError('Файл API-ключа недоступен или некорректен.') from None
+    metadata = _request_json(TOKEN_URL, headers={'Metadata-Flavor': 'Google'}, deadline=deadline)
+    token = metadata.get('access_token')
+    if (not isinstance(token, str) or not re.fullmatch(r'[A-Za-z0-9._~+/=-]{1,16384}', token)
+            or str(metadata.get('token_type')).lower() != 'bearer'
+            or type(metadata.get('expires_in')) is not int or metadata['expires_in'] <= 0):
+        raise ProviderPreflightError('Метаданные ВМ: отсутствует действующий IAM-токен сервисного аккаунта.')
+    return 'Bearer ' + token
+
+
 class YandexAPI:
     def __init__(self, policy, seed=None, *, money_limit, config_path=None):
         self.money_limit = money_limit
@@ -246,14 +271,9 @@ class YandexAPI:
                                          {'role': 'user', 'text': task}],
                             'jsonSchema': {'schema': event['schema']}}
                 data = json.dumps(body, ensure_ascii=False, allow_nan=False).encode()
-                metadata = _request_json(TOKEN_URL, headers={'Metadata-Flavor': 'Google'}, deadline=deadline)
-                token = metadata.get('access_token')
-                if (not isinstance(token, str) or not re.fullmatch(r'[A-Za-z0-9._~+/=-]{1,16384}', token)
-                        or str(metadata.get('token_type')).lower() != 'bearer'
-                        or type(metadata.get('expires_in')) is not int or metadata['expires_in'] <= 0):
-                    raise ValueError('Метаданные ВМ: отсутствует действующий IAM-токен сервисного аккаунта.')
+                auth = authorization(deadline)
                 remaining(deadline)
-                headers = {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token,
+                headers = {'Content-Type': 'application/json', 'Authorization': auth,
                            'x-data-logging-enabled': 'false'}
                 if chat:
                     headers['OpenAI-Project'] = self.policy['model_uri'].split('/')[2]
