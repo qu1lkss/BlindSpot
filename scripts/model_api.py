@@ -159,7 +159,10 @@ def chat_result(body, policy):
     identities = {uri, model_id}
     # В Models API URI модели без явного тега также публикуется с /latest.
     if '/' not in model_id:
-        identities.update((uri + '/latest', model_id + '/latest'))
+        # Chat может опустить каталог после gpt://, даже когда он задан в
+        # запросе и OpenAI-Project. Принимаем только тот же идентификатор.
+        identities.update((uri + '/latest', model_id + '/latest',
+                           'gpt://' + model_id, 'gpt://' + model_id + '/latest'))
     returned = body.get('model')
     if body.get('error'):
         raise ValueError('AI Studio вернула объект ошибки вместо результата Chat Completions.')
@@ -170,6 +173,11 @@ def chat_result(body, policy):
         suffix = ''
         if model_id.lower() in returned.lower() and re.fullmatch(r'[A-Za-z0-9./:+_-]{1,180}', returned):
             suffix = f' Получено: {returned}.'
+        usage = body.get('usage')
+        if isinstance(usage, dict):
+            prompt, completion = usage.get('prompt_tokens'), usage.get('completion_tokens')
+            if all(type(n) is int and 0 <= n <= 2**31 for n in (prompt, completion)):
+                suffix += f' Счётчики ответа: вход {prompt}, выход {completion}.'
         raise ValueError('Идентификатор Chat Completions отличается от запрошенного.' + suffix)
     try:
         usage = body['usage']
