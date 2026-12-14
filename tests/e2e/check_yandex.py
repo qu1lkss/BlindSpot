@@ -122,10 +122,16 @@ def run(url, project, chat=False):
         config.write_text(json.dumps(settings))
         task = {'method': 'segment', 'feature': 'x0', 'query': query}
         with patch.dict(os.environ, BLINDSPOT_MODEL_CONFIG=str(config)), patch.object(model_api, '_request_json', service):
-            failures = ['denied', 'timeout', 'identity', 'unknown_source', 'bad_schema']
+            service_errors = ['denied', 'timeout', 'identity']
+            invalid_replies = ['unknown_source', 'bad_schema']
+            failures = service_errors + invalid_replies
             for failure in failures:
                 rejected = launch(study_id, project, action='agents', extra=task)
-                assert rejected['status'] == 'error' and rejected['reason']
+                if failure in invalid_replies:
+                    # Диспетчер сообщает о пропуске шага. Причина остаётся в журнале.
+                    assert rejected == {'status': 'invalid_reply'}, failure
+                else:
+                    assert rejected['status'] == 'error' and rejected['reason'], failure
                 _, snapshot = client.request('/studies/' + study_id)
                 assert snapshot['search'] == []
             failure = None
@@ -150,7 +156,10 @@ def run(url, project, chat=False):
         assert config_error['task_id'] == queued['operation_id']
         assert [r['role'] for r in evidence] == calls
         assert all(r['status'] == 'error' and r['reason'] for r in evidence[:len(failures)])
-        assert [r['billing'] for r in evidence[:len(failures)]] == ['upper_bound'] * 3 + ['usage'] * 2
+        assert all(r['billing'] == 'upper_bound' and not r.get('error_code')
+                   for r in evidence[:len(service_errors)])
+        assert all(r['billing'] == 'usage' and r['error_code'] == 'invalid_reply'
+                   for r in evidence[len(service_errors):len(failures)])
         assert all(r['status'] == 'ok' and r['model_version'] == language['model_version'] and
                    r['model_uri'] == uri and r['api'] == language.get('api', 'text_generation') and
                    r['input_tokens'] == 103 and r['output_tokens'] == 55 and r['experiment_id'] and
