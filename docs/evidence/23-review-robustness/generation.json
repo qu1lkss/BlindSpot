@@ -1,0 +1,36 @@
+{
+  "settings": {
+    "model_version": "qwen3.6-35b-a3b",
+    "api": "chat",
+    "prompt_version": "3",
+    "response_format": "prompt",
+    "generation": {
+      "max_tokens": 8192,
+      "temperature": 0.0
+    },
+    "max_input_tokens": 262144
+  },
+  "runs": {
+    "credit-default": {
+      "calls": 11,
+      "sum_elapsed_s": 101.50380086898804,
+      "input_tokens": 21817,
+      "output_tokens": 35221,
+      "accounted_microrub": 14929700
+    },
+    "letter-recognition": {
+      "calls": 25,
+      "sum_elapsed_s": 233.85207414627075,
+      "input_tokens": 54063,
+      "output_tokens": 85120,
+      "accounted_microrub": 36348600
+    },
+    "shopper-intent": {
+      "calls": 18,
+      "sum_elapsed_s": 173.3032386302948,
+      "input_tokens": 27886,
+      "output_tokens": 52540,
+      "accounted_microrub": 21339200
+    }
+  }
+}

@@ -1,0 +1,99 @@
+{
+  "dataset": "letter-recognition",
+  "versions": {
+    "python": "3.12.13",
+    "numpy": "2.4.3",
+    "scipy": "1.18.1",
+    "pandas": "2.3.3",
+    "pyarrow": "23.0.1",
+    "scikit-learn": "1.8.0",
+    "skl2onnx": "1.20.0",
+    "onnx": "1.21.0",
+    "onnxruntime": "1.24.3"
+  },
+  "source_sha256": "3b5f07a334697b6cace4fbae22940393a18fee596e73f68d97ce5973d52dc60f",
+  "test_ids_sha256": "d2b2bea16876cd82e7ddb67104d5e5d9eab4db9d443469841fdddb5c8c667598",
+  "seeds": {
+    "test": 271828,
+    "validation": 271829,
+    "shuffle": 271830,
+    "estimator": 42,
+    "blindspot": 271831
+  },
+  "test_intersections": {
+    "220e0a5": {
+      "train": 2334,
+      "validation": 2333,
+      "test": 0
+    },
+    "a744cff": {
+      "train": 2334,
+      "validation": 2333,
+      "test": 0
+    },
+    "archive_314159": {
+      "train": 3735,
+      "validation": 932,
+      "test": 0
+    },
+    "current_271828": {
+      "train": 0,
+      "validation": 0,
+      "test": 4667
+    }
+  },
+  "estimator": "MLPClassifier",
+  "parameters": {
+    "activation": "relu",
+    "alpha": 0.0001,
+    "batch_size": 128,
+    "beta_1": 0.9,
+    "beta_2": 0.999,
+    "early_stopping": false,
+    "epsilon": 1e-08,
+    "hidden_layer_sizes": [
+      128,
+      64
+    ],
+    "learning_rate": "constant",
+    "learning_rate_init": 0.002,
+    "max_fun": 15000,
+    "max_iter": 260,
+    "momentum": 0.9,
+    "n_iter_no_change": 15,
+    "nesterovs_momentum": true,
+    "power_t": 0.5,
+    "random_state": 42,
+    "shuffle": true,
+    "solver": "adam",
+    "tol": 0.0001,
+    "validation_fraction": 0.1,
+    "verbose": false,
+    "warm_start": false
+  },
+  "categorical_one_hot": [],
+  "other_features": [
+    "x_box",
+    "y_box",
+    "width",
+    "height",
+    "onpix",
+    "x_bar",
+    "y_bar",
+    "x2bar",
+    "y2bar",
+    "xybar",
+    "x2ybr",
+    "xy2br",
+    "x_ege",
+    "xegvy",
+    "y_ege",
+    "yegvx"
+  ],
+  "standardize_other_features": true,
+  "epochs": {
+    "validation": 128,
+    "final": 107
+  },
+  "duplicates_in_training": 0
+}

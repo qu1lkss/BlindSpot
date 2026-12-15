@@ -30,6 +30,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
+      - name: Сверить открытые журналы и пересчитать результаты
+        run: python -B scripts/check_delivery.py
       - name: Проверить AI Studio с имитатором и повторить O3 без сети
         run: |
           python -m pip install --require-hashes --only-binary=:all: -r requirements.lock

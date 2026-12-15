@@ -1,0 +1,92 @@
+{
+  "dataset": "credit-default",
+  "versions": {
+    "python": "3.12.13",
+    "numpy": "2.4.3",
+    "scipy": "1.18.1",
+    "pandas": "2.3.3",
+    "pyarrow": "23.0.1",
+    "scikit-learn": "1.8.0",
+    "skl2onnx": "1.20.0",
+    "onnx": "1.21.0",
+    "onnxruntime": "1.24.3"
+  },
+  "source_sha256": "56c885f84457f6680f8438f02bfcdac9579323d8a94465ee5f26e32baa727602",
+  "test_ids_sha256": "a92c93670822ffa6264431d0f5202cb440e3520cdd81884b1e1c03e110b59535",
+  "seeds": {
+    "test": 271828,
+    "validation": 271829,
+    "shuffle": 271830,
+    "estimator": 42,
+    "blindspot": 271831
+  },
+  "test_intersections": {
+    "f1ab236": {
+      "train": 3706,
+      "validation": 3794,
+      "test": 0
+    },
+    "79c2355": {
+      "train": 3706,
+      "validation": 3794,
+      "test": 0
+    },
+    "archive_314159": {
+      "train": 6020,
+      "validation": 1480,
+      "test": 0
+    },
+    "current_271828": {
+      "train": 0,
+      "validation": 0,
+      "test": 7500
+    }
+  },
+  "estimator": "LogisticRegression",
+  "parameters": {
+    "C": 1.0,
+    "class_weight": null,
+    "dual": false,
+    "fit_intercept": true,
+    "intercept_scaling": 1,
+    "l1_ratio": 0.0,
+    "max_iter": 1500,
+    "n_jobs": null,
+    "penalty": "deprecated",
+    "random_state": 42,
+    "solver": "lbfgs",
+    "tol": 0.0001,
+    "verbose": 0,
+    "warm_start": false
+  },
+  "categorical_one_hot": [
+    "EDUCATION",
+    "SEX",
+    "MARRIAGE",
+    "PAY_0",
+    "PAY_2",
+    "PAY_3",
+    "PAY_4",
+    "PAY_5",
+    "PAY_6"
+  ],
+  "other_features": [
+    "LIMIT_BAL",
+    "AGE",
+    "BILL_AMT1",
+    "BILL_AMT2",
+    "BILL_AMT3",
+    "BILL_AMT4",
+    "BILL_AMT5",
+    "BILL_AMT6",
+    "PAY_AMT1",
+    "PAY_AMT2",
+    "PAY_AMT3",
+    "PAY_AMT4",
+    "PAY_AMT5",
+    "PAY_AMT6"
+  ],
+  "standardize_other_features": true,
+  "epochs": null,
+  "duplicates_in_training": 108
+}

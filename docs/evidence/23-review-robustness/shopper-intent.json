@@ -1,0 +1,90 @@
+{
+  "dataset": "shopper-intent",
+  "versions": {
+    "python": "3.12.13",
+    "numpy": "2.4.3",
+    "scipy": "1.18.1",
+    "pandas": "2.3.3",
+    "pyarrow": "23.0.1",
+    "scikit-learn": "1.8.0",
+    "skl2onnx": "1.20.0",
+    "onnx": "1.21.0",
+    "onnxruntime": "1.24.3"
+  },
+  "source_sha256": "2972e6184d3ad7beaaa831d9fc2b059dc3ee29df69d1ec593c466a5cd8485d14",
+  "test_ids_sha256": "7011fee0d758c019d2faeba1957d04d239bc61a6c8113b743058cd40b21d9088",
+  "seeds": {
+    "test": 271828,
+    "validation": 271829,
+    "shuffle": 271830,
+    "estimator": 42,
+    "blindspot": 271831
+  },
+  "test_intersections": {
+    "5f5ed32": {
+      "train": 1520,
+      "validation": 1562,
+      "test": 0
+    },
+    "d28d978": {
+      "train": 1520,
+      "validation": 1562,
+      "test": 0
+    },
+    "archive_314159": {
+      "train": 2459,
+      "validation": 623,
+      "test": 0
+    },
+    "current_271828": {
+      "train": 0,
+      "validation": 0,
+      "test": 3082
+    }
+  },
+  "estimator": "RandomForestClassifier",
+  "parameters": {
+    "bootstrap": true,
+    "ccp_alpha": 0.0,
+    "class_weight": "balanced",
+    "criterion": "gini",
+    "max_depth": null,
+    "max_features": "sqrt",
+    "max_leaf_nodes": null,
+    "max_samples": null,
+    "min_impurity_decrease": 0.0,
+    "min_samples_leaf": 5,
+    "min_samples_split": 2,
+    "min_weight_fraction_leaf": 0.0,
+    "monotonic_cst": null,
+    "n_estimators": 100,
+    "n_jobs": 2,
+    "oob_score": false,
+    "random_state": 42,
+    "verbose": 0,
+    "warm_start": false
+  },
+  "categorical_one_hot": [
+    "Month",
+    "OperatingSystems",
+    "Browser",
+    "Region",
+    "TrafficType",
+    "VisitorType",
+    "Weekend"
+  ],
+  "other_features": [
+    "Administrative",
+    "Administrative_Duration",
+    "Informational",
+    "Informational_Duration",
+    "ProductRelated",
+    "ProductRelated_Duration",
+    "BounceRates",
+    "ExitRates",
+    "SpecialDay"
+  ],
+  "standardize_other_features": false,
+  "epochs": null,
+  "duplicates_in_training": 201
+}

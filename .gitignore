@@ -97,25 +97,68 @@ node_modules/
 *.p12
 .secrets/
 
-# Личные документы, титулы, бланки и текст задания для подготовки отчёта
+# Личные документы и рабочие записи
 *.doc
 *.docx
 *.odt
 *.pdf
-/Промпт*.md
-/docs/report/*
-!/docs/report/README.md
+/*.md
+!/README.md
+!/CONTRIBUTING.md
+!/CHANGELOG.md
+!/SECURITY.md
+!/LICENSE.md
+/docs/report/
+/docs/plan.md
+/docs/requirements.md
+/docs/diagrams/
 
-# Локальные материалы запусков. В Git идут только указанные сводные данные.
-/docs/evidence/*/
+# В Git попадают только проверенные файлы экспериментов.
+/docs/evidence/*
 !/docs/evidence/11-credit-comparison/
-/docs/evidence/11-credit-comparison/*
-!/docs/evidence/11-credit-comparison/README.md
+!/docs/evidence/22-review-comparison/
+!/docs/evidence/23-review-robustness/
+!/docs/evidence/24-review-ui/
+!/docs/evidence/25-review-qwen/
+/docs/evidence/*/*
+!/docs/evidence/*/README.md
+!/docs/evidence/*/checksums.sha256
 !/docs/evidence/11-credit-comparison/protocol.md
 !/docs/evidence/11-credit-comparison/f1.csv
 !/docs/evidence/11-credit-comparison/f2.csv
 !/docs/evidence/11-credit-comparison/summary.json
 !/docs/evidence/11-credit-comparison/replay.json
+!/docs/evidence/22-review-comparison/protocol.md
+!/docs/evidence/22-review-comparison/plans.json
+!/docs/evidence/22-review-comparison/budgets.csv
+!/docs/evidence/22-review-comparison/groups.csv
+!/docs/evidence/22-review-comparison/observed.csv
+!/docs/evidence/22-review-comparison/prefixes.csv
+!/docs/evidence/22-review-comparison/random.csv
+!/docs/evidence/23-review-robustness/credit-default.json
+!/docs/evidence/23-review-robustness/letter-recognition.json
+!/docs/evidence/23-review-robustness/shopper-intent.json
+!/docs/evidence/23-review-robustness/generation.json
+!/docs/evidence/23-review-robustness/results.json
+!/docs/evidence/23-review-robustness/standardized.csv
+!/docs/evidence/24-review-ui/01-upload.png
+!/docs/evidence/24-review-ui/02-running.png
+!/docs/evidence/24-review-ui/02-search.png
+!/docs/evidence/24-review-ui/03-plan.png
+!/docs/evidence/24-review-ui/04-results.png
+!/docs/evidence/24-review-ui/05-conclusion.png
+!/docs/evidence/24-review-ui/capture.cjs
+!/docs/evidence/24-review-ui/capture.py
+!/docs/evidence/24-review-ui/demo.cjs
+!/docs/evidence/24-review-ui/demo.py
+!/docs/evidence/24-review-ui/Демонстрация.command
+!/docs/evidence/24-review-ui/tests.txt
+!/docs/evidence/25-review-qwen/methods.md
+!/docs/evidence/25-review-qwen/plans.json
+!/docs/evidence/25-review-qwen/summary.csv
+!/docs/evidence/25-review-qwen/groups.csv
+!/docs/evidence/25-review-qwen/charges.csv
+
 /scripts/audit_letter_run.py
 /scripts/compare_f2_criteria.py
 /experiments/*
@@ -141,7 +184,3 @@ node_modules/
 !/experiments/portfolio/results/
 /experiments/portfolio/results/*
 !/experiments/portfolio/results/groups.csv
-
-# Local project specifications
-/ТЗ*.md
-/тз*.md

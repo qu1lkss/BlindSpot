@@ -1,0 +1,2238 @@
+{
+  "credit-default": {
+    "1": {
+      "rules": [
+        {
+          "feature": "PAY_0",
+          "op": "eq",
+          "value": 1
+        },
+        {
+          "feature": "PAY_AMT1",
+          "op": "le",
+          "value": 1000.0
+        },
+        {
+          "feature": "PAY_2",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "args": [
+            {
+              "feature": "PAY_0",
+              "op": "eq",
+              "value": 1
+            },
+            {
+              "feature": "PAY_2",
+              "op": "eq",
+              "value": 2
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "LIMIT_BAL",
+          "op": "le",
+          "value": 50000.0
+        },
+        {
+          "feature": "PAY_AMT5",
+          "op": "le",
+          "value": 301.0
+        },
+        {
+          "feature": "PAY_3",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "args": [
+            {
+              "feature": "PAY_0",
+              "op": "eq",
+              "value": 1
+            },
+            {
+              "feature": "PAY_AMT1",
+              "op": "le",
+              "value": 1000.0
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "PAY_AMT4",
+          "op": "le",
+          "value": 1500.0
+        },
+        {
+          "feature": "EDUCATION",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "feature": "PAY_AMT2",
+          "op": "le",
+          "value": 780.0
+        },
+        {
+          "args": [
+            {
+              "feature": "PAY_2",
+              "op": "eq",
+              "value": 2
+            },
+            {
+              "feature": "PAY_AMT1",
+              "op": "le",
+              "value": 1000.0
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "PAY_5",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "feature": "BILL_AMT2",
+          "op": "ge",
+          "value": 62804.0
+        },
+        {
+          "feature": "PAY_4",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "args": [
+            {
+              "feature": "PAY_2",
+              "op": "eq",
+              "value": 0
+            },
+            {
+              "feature": "PAY_5",
+              "op": "eq",
+              "value": 0
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "PAY_AMT3",
+          "op": "le",
+          "value": 400.0
+        },
+        {
+          "feature": "PAY_6",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "feature": "PAY_AMT6",
+          "op": "le",
+          "value": 1500.0
+        },
+        {
+          "args": [
+            {
+              "feature": "PAY_2",
+              "op": "eq",
+              "value": 2
+            },
+            {
+              "feature": "PAY_5",
+              "op": "eq",
+              "value": 2
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "MARRIAGE",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "feature": "BILL_AMT5",
+          "op": "le",
+          "value": 1735.0
+        },
+        {
+          "feature": "SEX",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "args": [
+            {
+              "feature": "PAY_0",
+              "op": "eq",
+              "value": 1
+            },
+            {
+              "feature": "PAY_3",
+              "op": "eq",
+              "value": 2
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "BILL_AMT1",
+          "op": "le",
+          "value": 21340.0
+        }
+      ],
+      "coverage": [
+        24,
+        4,
+        1,
+        12,
+        3,
+        2,
+        13,
+        7,
+        15,
+        18
+      ],
+      "effects": [
+        0.17180564301841583,
+        0.12444164184002426,
+        0.14723531544597535,
+        0.22460596693372514,
+        0.0919986837966259,
+        0.0560539745478168,
+        0.11427087022395754,
+        0.17075243692085518,
+        0.07846240063360532,
+        0.0076146786805669775,
+        0.08359976987427964,
+        0.15445700668327045,
+        0.12405015908665551,
+        -0.04344264625213601,
+        0.10998190413765929,
+        -0.08828083142436471,
+        0.08685054765256417,
+        0.107039098409904,
+        0.07284474762893745,
+        0.1219242812134349,
+        0.013011726644751254,
+        0.06316087603352771,
+        -0.011906430589782246,
+        0.28814633094300957,
+        0.04962094807327366
+      ],
+      "seconds": 467.82028341293335,
+      "sha256": "c7128f1d4bc023b8b02164e93debe3db4864fe4d12ee9e57b9131d4f786edeb6"
+    },
+    "2": {
+      "rules": [
+        {
+          "feature": "PAY_0",
+          "op": "eq",
+          "value": 1
+        },
+        {
+          "feature": "PAY_AMT1",
+          "op": "le",
+          "value": 1000.0
+        },
+        {
+          "feature": "PAY_2",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "args": [
+            {
+              "feature": "PAY_0",
+              "op": "eq",
+              "value": 1
+            },
+            {
+              "feature": "PAY_2",
+              "op": "eq",
+              "value": 2
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "LIMIT_BAL",
+          "op": "le",
+          "value": 50000.0
+        },
+        {
+          "feature": "PAY_AMT5",
+          "op": "le",
+          "value": 301.0
+        },
+        {
+          "feature": "PAY_3",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "args": [
+            {
+              "feature": "PAY_0",
+              "op": "eq",
+              "value": 1
+            },
+            {
+              "feature": "PAY_AMT1",
+              "op": "le",
+              "value": 1000.0
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "PAY_AMT4",
+          "op": "le",
+          "value": 1500.0
+        },
+        {
+          "feature": "EDUCATION",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "feature": "PAY_AMT2",
+          "op": "le",
+          "value": 780.0
+        },
+        {
+          "args": [
+            {
+              "feature": "PAY_2",
+              "op": "eq",
+              "value": 2
+            },
+            {
+              "feature": "PAY_AMT1",
+              "op": "le",
+              "value": 1000.0
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "PAY_5",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "feature": "BILL_AMT2",
+          "op": "ge",
+          "value": 62804.0
+        },
+        {
+          "feature": "PAY_4",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "args": [
+            {
+              "feature": "PAY_2",
+              "op": "eq",
+              "value": 2
+            },
+            {
+              "feature": "PAY_5",
+              "op": "eq",
+              "value": 2
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "PAY_AMT3",
+          "op": "le",
+          "value": 1835.0
+        },
+        {
+          "feature": "PAY_6",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "feature": "PAY_AMT6",
+          "op": "le",
+          "value": 1500.0
+        },
+        {
+          "args": [
+            {
+              "feature": "PAY_5",
+              "op": "eq",
+              "value": 2
+            },
+            {
+              "feature": "PAY_AMT1",
+              "op": "le",
+              "value": 1000.0
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "MARRIAGE",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "feature": "SEX",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "feature": "BILL_AMT1",
+          "op": "le",
+          "value": 21340.0
+        },
+        {
+          "args": [
+            {
+              "feature": "PAY_3",
+              "op": "eq",
+              "value": -1
+            },
+            {
+              "feature": "PAY_AMT1",
+              "op": "le",
+              "value": 1000.0
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "BILL_AMT5",
+          "op": "le",
+          "value": 1735.0
+        }
+      ],
+      "coverage": [
+        20,
+        4,
+        1,
+        12,
+        3,
+        2,
+        13,
+        7,
+        15,
+        18
+      ],
+      "effects": [
+        0.17180564301841583,
+        0.12444164184002426,
+        0.14723531544597535,
+        0.22460596693372514,
+        0.0919986837966259,
+        0.0560539745478168,
+        0.11427087022395754,
+        0.17075243692085518,
+        0.07846240063360532,
+        0.0076146786805669775,
+        0.08359976987427964,
+        0.15445700668327045,
+        0.12405015908665551,
+        -0.04344264625213601,
+        0.10998190413765929,
+        0.1219242812134349,
+        0.07362095281401537,
+        0.107039098409904,
+        0.07284474762893745,
+        0.22580182003404858,
+        0.013011726644751254,
+        -0.011906430589782246,
+        0.04962094807327366,
+        0.06965825184198216,
+        0.06316087603352771
+      ],
+      "seconds": 383.23056374990847,
+      "sha256": "a671b1b73ca670d5420e652741bee242906fb6d3b135740c637e9bb7765eaec9"
+    },
+    "3": {
+      "rules": [
+        {
+          "feature": "PAY_0",
+          "op": "eq",
+          "value": 1
+        },
+        {
+          "feature": "PAY_AMT1",
+          "op": "le",
+          "value": 1000.0
+        },
+        {
+          "feature": "PAY_2",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "args": [
+            {
+              "feature": "PAY_0",
+              "op": "eq",
+              "value": 1
+            },
+            {
+              "feature": "PAY_2",
+              "op": "eq",
+              "value": 2
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "LIMIT_BAL",
+          "op": "le",
+          "value": 50000.0
+        },
+        {
+          "feature": "PAY_AMT5",
+          "op": "le",
+          "value": 301.0
+        },
+        {
+          "feature": "PAY_3",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "args": [
+            {
+              "feature": "PAY_0",
+              "op": "eq",
+              "value": 1
+            },
+            {
+              "feature": "PAY_AMT1",
+              "op": "le",
+              "value": 1000.0
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "PAY_AMT4",
+          "op": "le",
+          "value": 1500.0
+        },
+        {
+          "feature": "EDUCATION",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "feature": "PAY_AMT2",
+          "op": "le",
+          "value": 780.0
+        },
+        {
+          "args": [
+            {
+              "feature": "PAY_2",
+              "op": "eq",
+              "value": 2
+            },
+            {
+              "feature": "PAY_AMT1",
+              "op": "le",
+              "value": 1000.0
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "PAY_5",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "feature": "BILL_AMT2",
+          "op": "ge",
+          "value": 62804.0
+        },
+        {
+          "feature": "PAY_4",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "args": [
+            {
+              "feature": "PAY_2",
+              "op": "eq",
+              "value": 2
+            },
+            {
+              "feature": "PAY_5",
+              "op": "eq",
+              "value": 2
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "PAY_AMT3",
+          "op": "le",
+          "value": 400.0
+        },
+        {
+          "feature": "PAY_6",
+          "op": "eq",
+          "value": -2
+        },
+        {
+          "feature": "PAY_AMT6",
+          "op": "le",
+          "value": 1500.0
+        },
+        {
+          "args": [
+            {
+              "feature": "PAY_5",
+              "op": "eq",
+              "value": 2
+            },
+            {
+              "feature": "PAY_AMT1",
+              "op": "le",
+              "value": 1000.0
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "MARRIAGE",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "feature": "BILL_AMT5",
+          "op": "le",
+          "value": 1735.0
+        },
+        {
+          "feature": "SEX",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "args": [
+            {
+              "feature": "PAY_0",
+              "op": "eq",
+              "value": 1
+            },
+            {
+              "feature": "PAY_3",
+              "op": "eq",
+              "value": 2
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "BILL_AMT1",
+          "op": "le",
+          "value": 3346.0
+        }
+      ],
+      "coverage": [
+        24,
+        20,
+        4,
+        1,
+        12,
+        3,
+        2,
+        13,
+        7,
+        15
+      ],
+      "effects": [
+        0.17180564301841583,
+        0.12444164184002426,
+        0.14723531544597535,
+        0.22460596693372514,
+        0.0919986837966259,
+        0.0560539745478168,
+        0.11427087022395754,
+        0.17075243692085518,
+        0.07846240063360532,
+        0.0076146786805669775,
+        0.08359976987427964,
+        0.15445700668327045,
+        0.12405015908665551,
+        -0.04344264625213601,
+        0.10998190413765929,
+        0.1219242812134349,
+        0.08685054765256417,
+        0.01957630682602507,
+        0.07284474762893745,
+        0.22580182003404858,
+        0.013011726644751254,
+        0.06316087603352771,
+        -0.011906430589782246,
+        0.28814633094300957,
+        0.07026777751923863
+      ],
+      "seconds": 333.03575779194944,
+      "sha256": "0a2edc0fce726a23a0f81c2c0d62a5ab3cf29329df0ceb90909bd503d0a48e15"
+    }
+  },
+  "letter-recognition": {
+    "1": {
+      "rules": [
+        {
+          "feature": "onpix",
+          "op": "ge",
+          "value": 5.0
+        },
+        {
+          "feature": "yegvx",
+          "op": "ge",
+          "value": 9.0
+        },
+        {
+          "feature": "x_ege",
+          "op": "ge",
+          "value": 4.0
+        },
+        {
+          "args": [
+            {
+              "feature": "onpix",
+              "op": "ge",
+              "value": 5.0
+            },
+            {
+              "feature": "x_ege",
+              "op": "ge",
+              "value": 4.0
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "y_ege",
+          "op": "ge",
+          "value": 5.0
+        },
+        {
+          "feature": "y_bar",
+          "op": "eq",
+          "value": 7.0
+        },
+        {
+          "feature": "width",
+          "op": "ge",
+          "value": 6.0
+        },
+        {
+          "args": [
+            {
+              "feature": "x_ege",
+              "op": "ge",
+              "value": 4.0
+            },
+            {
+              "feature": "y_ege",
+              "op": "ge",
+              "value": 5.0
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "x2ybr",
+          "op": "le",
+          "value": 8.0
+        },
+        {
+          "feature": "x_bar",
+          "op": "ge",
+          "value": 8.0
+        },
+        {
+          "feature": "x_box",
+          "op": "ge",
+          "value": 4.0
+        },
+        {
+          "args": [
+            {
+              "feature": "onpix",
+              "op": "ge",
+              "value": 5.0
+            },
+            {
+              "feature": "y_ege",
+              "op": "ge",
+              "value": 5.0
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "xybar",
+          "op": "eq",
+          "value": 8.0
+        },
+        {
+          "feature": "y2bar",
+          "op": "ge",
+          "value": 5.0
+        },
+        {
+          "feature": "y_box",
+          "op": "ge",
+          "value": 5.0
+        },
+        {
+          "args": [
+            {
+              "feature": "onpix",
+              "op": "ge",
+              "value": 5.0
+            },
+            {
+              "feature": "yegvx",
+              "op": "ge",
+              "value": 9.0
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "xegvy",
+          "op": "eq",
+          "value": 7.0
+        },
+        {
+          "feature": "x2bar",
+          "op": "eq",
+          "value": 6.0
+        },
+        {
+          "feature": "xy2br",
+          "op": "ge",
+          "value": 9.0
+        },
+        {
+          "args": [
+            {
+              "feature": "x_box",
+              "op": "ge",
+              "value": 5.0
+            },
+            {
+              "feature": "xybar",
+              "op": "eq",
+              "value": 7.0
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "args": [
+            {
+              "feature": "x2ybr",
+              "op": "le",
+              "value": 8.0
+            },
+            {
+              "feature": "y_ege",
+              "op": "ge",
+              "value": 4.0
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "x2bar",
+          "op": "eq",
+          "value": 3.0
+        },
+        {
+          "args": [
+            {
+              "feature": "y_box",
+              "op": "ge",
+              "value": 8.0
+            },
+            {
+              "feature": "yegvx",
+              "op": "ge",
+              "value": 9.0
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "args": [
+            {
+              "feature": "onpix",
+              "op": "ge",
+              "value": 5.0
+            },
+            {
+              "feature": "y_bar",
+              "op": "eq",
+              "value": 6.0
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "args": [
+            {
+              "feature": "x2bar",
+              "op": "le",
+              "value": 4.0
+            },
+            {
+              "feature": "yegvx",
+              "op": "ge",
+              "value": 9.0
+            }
+          ],
+          "op": "and"
+        }
+      ],
+      "coverage": [
+        8,
+        4,
+        12,
+        16,
+        1,
+        3,
+        25,
+        5,
+        21,
+        2
+      ],
+      "effects": [
+        0.0638895281933256,
+        0.04574453609782514,
+        0.06171704108757281,
+        0.09927798870744464,
+        0.05726638768000247,
+        0.013826282473813012,
+        0.03541361233574514,
+        0.12198377399068616,
+        0.03712643787825298,
+        0.026117775236077834,
+        0.027838065110319055,
+        0.08869378418215135,
+        0.04173829507533622,
+        0.003866828346658857,
+        0.028700204642754024,
+        0.08246937907252738,
+        0.02718273829384943,
+        0.008358125480631085,
+        -0.0038431445679097953,
+        0.03923076923076918,
+        0.050759798803050815,
+        -0.0013384359051775707,
+        0.04544221323258457,
+        0.046858544743837216,
+        0.057289599206609254
+      ],
+      "seconds": 694.9283828735352,
+      "sha256": "58a00ed6e54952f0250b693a493ff5fa3ead15f71b71cf591fb0976f69f4acae"
+    },
+    "2": {
+      "rules": [
+        {
+          "feature": "onpix",
+          "op": "ge",
+          "value": 5.0
+        },
+        {
+          "feature": "yegvx",
+          "op": "ge",
+          "value": 9.0
+        },
+        {
+          "feature": "x_ege",
+          "op": "ge",
+          "value": 4.0
+        },
+        {
+          "args": [
+            {
+              "feature": "onpix",
+              "op": "ge",
+              "value": 5.0
+            },
+            {
+              "feature": "x_ege",
+              "op": "ge",
+              "value": 4.0
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "y_ege",
+          "op": "ge",
+          "value": 5.0
+        },
+        {
+          "feature": "y_bar",
+          "op": "eq",
+          "value": 7.0
+        },
+        {
+          "feature": "width",
+          "op": "ge",
+          "value": 6.0
+        },
+        {
+          "args": [
+            {
+              "feature": "onpix",
+              "op": "ge",
+              "value": 5.0
+            },
+            {
+              "feature": "y_ege",
+              "op": "ge",
+              "value": 5.0
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "x2ybr",
+          "op": "le",
+          "value": 8.0
+        },
+        {
+          "feature": "x_bar",
+          "op": "ge",
+          "value": 8.0
+        },
+        {
+          "feature": "x_box",
+          "op": "ge",
+          "value": 4.0
+        },
+        {
+          "args": [
+            {
+              "feature": "x_ege",
+              "op": "ge",
+              "value": 4.0
+            },
+            {
+              "feature": "y_ege",
+              "op": "ge",
+              "value": 5.0
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "xybar",
+          "op": "eq",
+          "value": 8.0
+        },
+        {
+          "feature": "y2bar",
+          "op": "ge",
+          "value": 5.0
+        },
+        {
+          "feature": "y_box",
+          "op": "ge",
+          "value": 5.0
+        },
+        {
+          "args": [
+            {
+              "feature": "x_ege",
+              "op": "ge",
+              "value": 4.0
+            },
+            {
+              "feature": "yegvx",
+              "op": "ge",
+              "value": 9.0
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "xegvy",
+          "op": "eq",
+          "value": 9.0
+        },
+        {
+          "feature": "x2bar",
+          "op": "ge",
+          "value": 6.0
+        },
+        {
+          "feature": "xy2br",
+          "op": "eq",
+          "value": 9.0
+        },
+        {
+          "args": [
+            {
+              "feature": "x_box",
+              "op": "ge",
+              "value": 5.0
+            },
+            {
+              "feature": "xybar",
+              "op": "eq",
+              "value": 7.0
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "args": [
+            {
+              "feature": "onpix",
+              "op": "ge",
+              "value": 5.0
+            },
+            {
+              "feature": "x2ybr",
+              "op": "ge",
+              "value": 6.0
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "xegvy",
+          "op": "eq",
+          "value": 7.0
+        },
+        {
+          "feature": "xy2br",
+          "op": "eq",
+          "value": 8.0
+        },
+        {
+          "args": [
+            {
+              "feature": "x2ybr",
+              "op": "le",
+              "value": 8.0
+            },
+            {
+              "feature": "xegvy",
+              "op": "eq",
+              "value": 8.0
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "args": [
+            {
+              "feature": "y_bar",
+              "op": "eq",
+              "value": 6.0
+            },
+            {
+              "feature": "yegvx",
+              "op": "ge",
+              "value": 9.0
+            }
+          ],
+          "op": "and"
+        }
+      ],
+      "coverage": [
+        12,
+        16,
+        4,
+        8,
+        1,
+        3,
+        21,
+        5,
+        2,
+        13
+      ],
+      "effects": [
+        0.0638895281933256,
+        0.04574453609782514,
+        0.06171704108757281,
+        0.09927798870744464,
+        0.05726638768000247,
+        0.013826282473813012,
+        0.03541361233574514,
+        0.08869378418215135,
+        0.03712643787825298,
+        0.026117775236077834,
+        0.027838065110319055,
+        0.12198377399068616,
+        0.04173829507533622,
+        0.003866828346658857,
+        0.028700204642754024,
+        0.10820312499999996,
+        0.008507517418408606,
+        0.0018169338471442087,
+        0.0014645637741532713,
+        0.03923076923076918,
+        0.05843573651178735,
+        0.02718273829384943,
+        0.00395100361888312,
+        -0.009816430879846516,
+        0.0421638999385171
+      ],
+      "seconds": 805.2026182920672,
+      "sha256": "06cd7d50531d4c4bad900661463aae5297a6090b61af08d08840e92b8aac274a"
+    },
+    "3": {
+      "rules": [
+        {
+          "feature": "onpix",
+          "op": "ge",
+          "value": 5.0
+        },
+        {
+          "feature": "yegvx",
+          "op": "ge",
+          "value": 9.0
+        },
+        {
+          "feature": "x_ege",
+          "op": "ge",
+          "value": 4.0
+        },
+        {
+          "args": [
+            {
+              "feature": "onpix",
+              "op": "ge",
+              "value": 5.0
+            },
+            {
+              "feature": "x_ege",
+              "op": "ge",
+              "value": 4.0
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "y_ege",
+          "op": "ge",
+          "value": 5.0
+        },
+        {
+          "feature": "y_bar",
+          "op": "eq",
+          "value": 7.0
+        },
+        {
+          "feature": "width",
+          "op": "ge",
+          "value": 6.0
+        },
+        {
+          "args": [
+            {
+              "feature": "x_ege",
+              "op": "ge",
+              "value": 4.0
+            },
+            {
+              "feature": "y_ege",
+              "op": "ge",
+              "value": 5.0
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "x2ybr",
+          "op": "le",
+          "value": 8.0
+        },
+        {
+          "feature": "x_bar",
+          "op": "ge",
+          "value": 8.0
+        },
+        {
+          "feature": "x_box",
+          "op": "ge",
+          "value": 4.0
+        },
+        {
+          "args": [
+            {
+              "feature": "onpix",
+              "op": "ge",
+              "value": 5.0
+            },
+            {
+              "feature": "y_ege",
+              "op": "ge",
+              "value": 5.0
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "xybar",
+          "op": "eq",
+          "value": 8.0
+        },
+        {
+          "feature": "y2bar",
+          "op": "ge",
+          "value": 5.0
+        },
+        {
+          "feature": "y_box",
+          "op": "ge",
+          "value": 5.0
+        },
+        {
+          "args": [
+            {
+              "feature": "x_ege",
+              "op": "ge",
+              "value": 4.0
+            },
+            {
+              "feature": "yegvx",
+              "op": "ge",
+              "value": 9.0
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "xegvy",
+          "op": "eq",
+          "value": 9.0
+        },
+        {
+          "feature": "x2bar",
+          "op": "eq",
+          "value": 3.0
+        },
+        {
+          "feature": "xy2br",
+          "op": "eq",
+          "value": 9.0
+        },
+        {
+          "args": [
+            {
+              "feature": "x2ybr",
+              "op": "le",
+              "value": 6.0
+            },
+            {
+              "feature": "xybar",
+              "op": "eq",
+              "value": 8.0
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "args": [
+            {
+              "feature": "onpix",
+              "op": "ge",
+              "value": 5.0
+            },
+            {
+              "feature": "width",
+              "op": "le",
+              "value": 5.0
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "args": [
+            {
+              "feature": "x_box",
+              "op": "ge",
+              "value": 4.0
+            },
+            {
+              "feature": "yegvx",
+              "op": "ge",
+              "value": 9.0
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "args": [
+            {
+              "feature": "y_bar",
+              "op": "eq",
+              "value": 6.0
+            },
+            {
+              "feature": "yegvx",
+              "op": "ge",
+              "value": 9.0
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "args": [
+            {
+              "feature": "y2bar",
+              "op": "ge",
+              "value": 5.0
+            },
+            {
+              "feature": "yegvx",
+              "op": "ge",
+              "value": 9.0
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "args": [
+            {
+              "feature": "x_box",
+              "op": "ge",
+              "value": 5.0
+            },
+            {
+              "feature": "xybar",
+              "op": "eq",
+              "value": 7.0
+            }
+          ],
+          "op": "and"
+        }
+      ],
+      "coverage": [
+        8,
+        16,
+        4,
+        12,
+        1,
+        3,
+        5,
+        22,
+        20,
+        2
+      ],
+      "effects": [
+        0.0638895281933256,
+        0.04574453609782514,
+        0.06171704108757281,
+        0.09927798870744464,
+        0.05726638768000247,
+        0.013826282473813012,
+        0.03541361233574514,
+        0.12198377399068616,
+        0.03712643787825298,
+        0.026117775236077834,
+        0.027838065110319055,
+        0.08869378418215135,
+        0.04173829507533622,
+        0.003866828346658857,
+        0.028700204642754024,
+        0.10820312499999996,
+        0.008507517418408606,
+        -0.0013384359051775707,
+        0.0014645637741532713,
+        0.04633631322400489,
+        0.03558512946622305,
+        0.05610748131194154,
+        0.0421638999385171,
+        0.04380147877644791,
+        0.03923076923076918
+      ],
+      "seconds": 896.489798124996,
+      "sha256": "16da4779276e0acc6986cba7ee74bcebd7b7be746cce9f631adf2803b2c68c68"
+    }
+  },
+  "shopper-intent": {
+    "1": {
+      "rules": [
+        {
+          "feature": "ExitRates",
+          "op": "le",
+          "value": 0.025
+        },
+        {
+          "feature": "Month",
+          "op": "eq",
+          "value": 11
+        },
+        {
+          "feature": "ProductRelated_Duration",
+          "op": "ge",
+          "value": 615.0666667
+        },
+        {
+          "args": [
+            {
+              "feature": "ExitRates",
+              "op": "le",
+              "value": 0.025
+            },
+            {
+              "feature": "ProductRelated_Duration",
+              "op": "ge",
+              "value": 615.0666667
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "VisitorType",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "feature": "Administrative_Duration",
+          "op": "ge",
+          "value": 93.8
+        },
+        {
+          "feature": "TrafficType",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "args": [
+            {
+              "feature": "TrafficType",
+              "op": "eq",
+              "value": 2
+            },
+            {
+              "feature": "VisitorType",
+              "op": "eq",
+              "value": 2
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "BounceRates",
+          "op": "le",
+          "value": 0.015384615
+        },
+        {
+          "feature": "Weekend",
+          "op": "eq",
+          "value": 1
+        },
+        {
+          "feature": "ProductRelated",
+          "op": "ge",
+          "value": 8.0
+        },
+        {
+          "args": [
+            {
+              "feature": "ProductRelated",
+              "op": "ge",
+              "value": 8.0
+            },
+            {
+              "feature": "VisitorType",
+              "op": "eq",
+              "value": 2
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "OperatingSystems",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "feature": "Administrative",
+          "op": "ge",
+          "value": 1.0
+        },
+        {
+          "feature": "Region",
+          "op": "eq",
+          "value": 1
+        },
+        {
+          "args": [
+            {
+              "feature": "BounceRates",
+              "op": "ge",
+              "value": 0.002959159
+            },
+            {
+              "feature": "ExitRates",
+              "op": "le",
+              "value": 0.025
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "SpecialDay",
+          "op": "le",
+          "value": 0.0
+        },
+        {
+          "feature": "Browser",
+          "op": "eq",
+          "value": 4
+        },
+        {
+          "feature": "Informational",
+          "op": "le",
+          "value": 0.0
+        },
+        {
+          "args": [
+            {
+              "feature": "ExitRates",
+              "op": "le",
+              "value": 0.025
+            },
+            {
+              "feature": "Month",
+              "op": "eq",
+              "value": 11
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "args": [
+            {
+              "feature": "Administrative",
+              "op": "ge",
+              "value": 1.0
+            },
+            {
+              "feature": "VisitorType",
+              "op": "eq",
+              "value": 2
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "BounceRates",
+          "op": "le",
+          "value": 0.002959159
+        },
+        {
+          "feature": "Browser",
+          "op": "eq",
+          "value": 1
+        },
+        {
+          "feature": "Region",
+          "op": "eq",
+          "value": 3
+        },
+        {
+          "args": [
+            {
+              "feature": "BounceRates",
+              "op": "le",
+              "value": 0.015384615
+            },
+            {
+              "feature": "Month",
+              "op": "eq",
+              "value": 11
+            }
+          ],
+          "op": "and"
+        }
+      ],
+      "coverage": [
+        20,
+        12,
+        25,
+        4,
+        5,
+        1,
+        9,
+        8,
+        11,
+        2
+      ],
+      "effects": [
+        0.20731690182073648,
+        0.1786161405806196,
+        0.17933426933426933,
+        0.22480934957715148,
+        0.20838722111488117,
+        0.10040235742179582,
+        0.13122306962266583,
+        0.20077249510837802,
+        0.204071161941069,
+        0.06921678783873098,
+        0.19234796893765604,
+        0.28316024232740833,
+        0.05779060084679177,
+        0.1363295880149813,
+        0.021013698967346506,
+        0.06901441790402407,
+        0.10820514999575093,
+        0.05236075012529273,
+        -0.09865012571529119,
+        0.28589007576114067,
+        0.13404365315430156,
+        0.12525096525096524,
+        -0.0016738223464205504,
+        -0.01767385003647548,
+        0.2561460906241423
+      ],
+      "seconds": 631.2074358463287,
+      "sha256": "9136029ad6102659a59e01e1d601f85fd85441a5a5b4c226823f29d31364978b"
+    },
+    "2": {
+      "rules": [
+        {
+          "feature": "ExitRates",
+          "op": "le",
+          "value": 0.025
+        },
+        {
+          "feature": "Month",
+          "op": "eq",
+          "value": 11
+        },
+        {
+          "feature": "ProductRelated_Duration",
+          "op": "ge",
+          "value": 615.0666667
+        },
+        {
+          "args": [
+            {
+              "feature": "ExitRates",
+              "op": "le",
+              "value": 0.025
+            },
+            {
+              "feature": "ProductRelated_Duration",
+              "op": "ge",
+              "value": 615.0666667
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "VisitorType",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "feature": "Administrative_Duration",
+          "op": "ge",
+          "value": 93.8
+        },
+        {
+          "feature": "TrafficType",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "args": [
+            {
+              "feature": "TrafficType",
+              "op": "eq",
+              "value": 2
+            },
+            {
+              "feature": "VisitorType",
+              "op": "eq",
+              "value": 2
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "BounceRates",
+          "op": "le",
+          "value": 0.015384615
+        },
+        {
+          "feature": "Weekend",
+          "op": "eq",
+          "value": 1
+        },
+        {
+          "feature": "ProductRelated",
+          "op": "ge",
+          "value": 8.0
+        },
+        {
+          "args": [
+            {
+              "feature": "ProductRelated",
+              "op": "ge",
+              "value": 8.0
+            },
+            {
+              "feature": "VisitorType",
+              "op": "eq",
+              "value": 2
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "OperatingSystems",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "feature": "Administrative",
+          "op": "ge",
+          "value": 1.0
+        },
+        {
+          "feature": "Region",
+          "op": "eq",
+          "value": 3
+        },
+        {
+          "args": [
+            {
+              "feature": "ExitRates",
+              "op": "le",
+              "value": 0.025
+            },
+            {
+              "feature": "Month",
+              "op": "eq",
+              "value": 11
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "SpecialDay",
+          "op": "le",
+          "value": 0.0
+        },
+        {
+          "feature": "Browser",
+          "op": "eq",
+          "value": 4
+        },
+        {
+          "feature": "Informational",
+          "op": "le",
+          "value": 0.0
+        },
+        {
+          "args": [
+            {
+              "feature": "BounceRates",
+              "op": "le",
+              "value": 0.015384615
+            },
+            {
+              "feature": "Month",
+              "op": "eq",
+              "value": 11
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "args": [
+            {
+              "feature": "Administrative",
+              "op": "ge",
+              "value": 1.0
+            },
+            {
+              "feature": "VisitorType",
+              "op": "eq",
+              "value": 2
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "Browser",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "args": [
+            {
+              "feature": "Month",
+              "op": "eq",
+              "value": 11
+            },
+            {
+              "feature": "ProductRelated_Duration",
+              "op": "ge",
+              "value": 615.0666667
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "args": [
+            {
+              "feature": "ProductRelated_Duration",
+              "op": "ge",
+              "value": 1467.654221
+            },
+            {
+              "feature": "SpecialDay",
+              "op": "le",
+              "value": 0.0
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "args": [
+            {
+              "feature": "ProductRelated_Duration",
+              "op": "ge",
+              "value": 615.0666667
+            },
+            {
+              "feature": "TrafficType",
+              "op": "eq",
+              "value": 2
+            }
+          ],
+          "op": "and"
+        }
+      ],
+      "coverage": [
+        16,
+        12,
+        23,
+        20,
+        4,
+        5,
+        1,
+        9,
+        11,
+        2
+      ],
+      "effects": [
+        0.20731690182073648,
+        0.1786161405806196,
+        0.17933426933426933,
+        0.22480934957715148,
+        0.20838722111488117,
+        0.10040235742179582,
+        0.13122306962266583,
+        0.20077249510837802,
+        0.204071161941069,
+        0.06921678783873098,
+        0.19234796893765604,
+        0.28316024232740833,
+        0.05779060084679177,
+        0.1363295880149813,
+        -0.01767385003647548,
+        0.28589007576114067,
+        0.10820514999575093,
+        0.05236075012529273,
+        -0.09865012571529119,
+        0.2561460906241423,
+        0.13404365315430156,
+        -0.02248062015503871,
+        0.28300946686596906,
+        0.18292780295015876,
+        0.18828186676383063
+      ],
+      "seconds": 552.6318085830426,
+      "sha256": "604377c0f52729035bc1e823357f192cfda8e01d524cdc33a1ccafd7554b23b5"
+    },
+    "3": {
+      "rules": [
+        {
+          "feature": "ExitRates",
+          "op": "le",
+          "value": 0.025
+        },
+        {
+          "feature": "Month",
+          "op": "eq",
+          "value": 11
+        },
+        {
+          "feature": "ProductRelated_Duration",
+          "op": "ge",
+          "value": 615.0666667
+        },
+        {
+          "args": [
+            {
+              "feature": "ExitRates",
+              "op": "le",
+              "value": 0.025
+            },
+            {
+              "feature": "ProductRelated_Duration",
+              "op": "ge",
+              "value": 615.0666667
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "VisitorType",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "feature": "Administrative_Duration",
+          "op": "ge",
+          "value": 93.8
+        },
+        {
+          "feature": "TrafficType",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "args": [
+            {
+              "feature": "ExitRates",
+              "op": "le",
+              "value": 0.014166667
+            },
+            {
+              "feature": "VisitorType",
+              "op": "eq",
+              "value": 2
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "BounceRates",
+          "op": "le",
+          "value": 0.015384615
+        },
+        {
+          "feature": "Weekend",
+          "op": "eq",
+          "value": 1
+        },
+        {
+          "feature": "ProductRelated",
+          "op": "ge",
+          "value": 8.0
+        },
+        {
+          "args": [
+            {
+              "feature": "ProductRelated",
+              "op": "ge",
+              "value": 8.0
+            },
+            {
+              "feature": "VisitorType",
+              "op": "eq",
+              "value": 2
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "OperatingSystems",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "feature": "Administrative",
+          "op": "ge",
+          "value": 1.0
+        },
+        {
+          "feature": "Region",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "args": [
+            {
+              "feature": "ExitRates",
+              "op": "le",
+              "value": 0.025
+            },
+            {
+              "feature": "Month",
+              "op": "eq",
+              "value": 11
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "SpecialDay",
+          "op": "le",
+          "value": 0.0
+        },
+        {
+          "feature": "Browser",
+          "op": "eq",
+          "value": 4
+        },
+        {
+          "feature": "Informational",
+          "op": "le",
+          "value": 0.0
+        },
+        {
+          "args": [
+            {
+              "feature": "BounceRates",
+              "op": "le",
+              "value": 0.015384615
+            },
+            {
+              "feature": "Month",
+              "op": "eq",
+              "value": 11
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "args": [
+            {
+              "feature": "Administrative",
+              "op": "ge",
+              "value": 1.0
+            },
+            {
+              "feature": "VisitorType",
+              "op": "eq",
+              "value": 2
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "feature": "Browser",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "args": [
+            {
+              "feature": "TrafficType",
+              "op": "eq",
+              "value": 2
+            },
+            {
+              "feature": "VisitorType",
+              "op": "eq",
+              "value": 2
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "args": [
+            {
+              "feature": "Month",
+              "op": "eq",
+              "value": 11
+            },
+            {
+              "feature": "Weekend",
+              "op": "eq",
+              "value": 1
+            }
+          ],
+          "op": "and"
+        },
+        {
+          "args": [
+            {
+              "feature": "Month",
+              "op": "eq",
+              "value": 11
+            },
+            {
+              "feature": "TrafficType",
+              "op": "eq",
+              "value": 2
+            }
+          ],
+          "op": "and"
+        }
+      ],
+      "coverage": [
+        16,
+        12,
+        25,
+        20,
+        8,
+        4,
+        5,
+        1,
+        9,
+        11
+      ],
+      "effects": [
+        0.20731690182073648,
+        0.1786161405806196,
+        0.17933426933426933,
+        0.22480934957715148,
+        0.20838722111488117,
+        0.10040235742179582,
+        0.13122306962266583,
+        0.24369936993699381,
+        0.204071161941069,
+        0.06921678783873098,
+        0.19234796893765604,
+        0.28316024232740833,
+        0.05779060084679177,
+        0.1363295880149813,
+        -0.0009235444590817155,
+        0.28589007576114067,
+        0.10820514999575093,
+        0.05236075012529273,
+        -0.09865012571529119,
+        0.2561460906241423,
+        0.13404365315430156,
+        -0.02248062015503871,
+        0.20077249510837802,
+        0.19687845763691025,
+        0.2612622285097165
+      ],
+      "seconds": 640.5434039590182,
+      "sha256": "1dbdec4a4b3a0580e710ccc5dd4cf325204ba6f7afc5490a7f451beae0963e57"
+    }
+  }
+}

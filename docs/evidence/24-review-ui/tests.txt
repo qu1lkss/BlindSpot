@@ -1,0 +1,90 @@
+BlindSpot. Отчёт о проверке от 15.12.2026
+Проверенная ревизия приложения ac95a21f039325aeb17c13aebb4f2042cb82b520
+macOS 27.2.1 arm64, CPython 3.13.7
+FastAPI 0.128.0, Uvicorn 0.40.0, python-multipart 0.0.32
+NumPy 2.4.3, SciPy 1.17.1, PyArrow 23.0.1, ONNX 1.21.0, ONNX Runtime 1.24.3
+
+Выполнены 214 тестов unittest, все прошли. Ошибок, падений и пропусков нет.
+Модульные тесты — 172, интеграционные — 42. В них входят 75 проверок из предыдущей выборки.
+Проверка доступа через HTTP использует отдельную временную базу и порт 127.0.0.1.
+
+Для воспроизведения используйте среду .venv из README.md. Команды выполняются из корня проекта.
+export PYTHONPATH="$PWD/src:$PWD/scripts" BLINDSPOT_ACCESS_MODE=local
+
+.venv/bin/python -B -m unittest discover -s tests/unit -v
+Ran 172 tests in 15.655s
+
+OK
+
+Число выполненных тестов по модулям
+11  test_admission.py
+11  test_agent_decisions.py
+ 6  test_agent_models.py
+36  test_automatic_search.py
+ 1  test_candidates.py
+ 3  test_cloud_relay.py
+11  test_compare_credit.py
+ 2  test_confirmation.py
+13  test_error_coverage.py
+ 4  test_experiment.py
+ 9  test_guided_search.py
+ 7  test_input_table.py
+ 4  test_knowledge.py
+ 7  test_language.py
+17  test_local_transport.py
+ 5  test_search_features.py
+ 2  test_search_round.py
+13  test_segment_search.py
+ 5  test_signals.py
+ 5  test_split.py
+
+.venv/bin/python -B -m unittest discover -s tests/integration -v
+Ran 42 tests in 3.201s
+
+OK
+
+Число выполненных тестов по модулям
+ 1  test_baseline_budget.py
+ 4  test_drafts.py
+ 4  test_http_access.py
+10  test_model_budget.py
+ 3  test_publication.py
+ 8  test_queue_waiting.py
+ 2  test_search_experiment.py
+ 1  test_search_publication.py
+ 7  test_search_queue.py
+ 2  test_storage.py
+
+Дополнительные проверки интерфейса от 15.12.2026
+Node.js 24.24.0, Playwright 1.62.1, Google Chrome 159.0.8154.59 (фоновый режим).
+В число 214 эти сценарии не включены.
+
+tests/e2e/check_http.py — OK, список, HTML, JavaScript и CSS.
+tests/e2e/check_browser.cjs — OK, шесть проверок интерфейса с тестовыми ответами.
+В проверках ниже страница обращалась к локальному приложению. Ответы языковой модели имитировались.
+В чистой копии репозитория доступен учебный пример из examples/binary.
+Проверки кредитной модели требуют дополнительного комплекта data/portfolio/BlindSpot/credit-default.
+Для каждого запуска capture.py используйте свободное имя каталога.
+
+.venv/bin/python -B docs/evidence/24-review-ui/capture.py tmp/screens-example --example
+OK, синтетический пример. На F1 проведено 25 измерений, на F2 проверено 20 условий.
+
+.venv/bin/python -B docs/evidence/24-review-ui/capture.py tmp/screens-credit
+OK, кредитный контроль. Совпали эффекты 25 опытов F1 и порядок 10 условий в плане.
+Для всех 10 условий F2 совпали размеры, эффекты, нижние границы и статусы.
+Идентификатор запуска на сохранённых снимках 0a80d085-cdf3-4079-854d-7a96feb2e531
+SHA-256 плана d0eb48554b28bff5d8c71465b8f5dbb4a5a6673b5bb390d9d8e610dcc9111b0b
+
+./docs/evidence/24-review-ui/Демонстрация.command --check
+OK, два запуска в одной временной базе через кнопки демонстрации.
+Учебный пример — 20 неподтверждённых условий, 30 ответов имитатора.
+Кредитная модель — 9 подтверждений, 1 сигнал, 11 ответов имитатора.
+Запрос без ключа демонстрации получил HTTP 403. Сторонних запросов страницы не было.
+Для проверки без программы запуска macOS подходит команда
+.venv/bin/python -B docs/evidence/24-review-ui/demo.py --check
+
+Повторная проверка сценария на системном Node.js 24.15.0 с Playwright 1.62.1
+./docs/evidence/24-review-ui/Демонстрация.command --check
+OK, учебный пример — 20 неподтверждённых условий, 30 ответов имитатора.
+OK, кредитный контроль — 9 подтверждений, 1 сигнал, 11 ответов имитатора.
+В обоих случаях пройдены загрузка, поиск, фиксация, проверка F2 и открытие отчёта. Внешних запросов нет.
